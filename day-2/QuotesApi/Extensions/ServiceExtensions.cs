@@ -31,6 +31,7 @@ public static class ServiceExtensions
         // JwtFactory is singleton — it only reads config and IClock, both singletons.
         services.Configure<JwtOptions>(configuration.GetSection("Jwt"));
         services.AddSingleton<JwtFactory>();
+        services.AddScoped<TokenService>();
 
         // Wire JWT Bearer authentication.
         // The API validates incoming tokens against the same key used to mint them.
