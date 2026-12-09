@@ -13,6 +13,9 @@
     <Compile Remove="Quotes.Tests.Unit/**/*.cs" />
     <Content Remove="Quotes.Tests.Unit/**" />
     <None Remove="Quotes.Tests.Unit/**" />
+    <Compile Remove="Quotes.Tests.Integration/**/*.cs" />
+    <Content Remove="Quotes.Tests.Integration/**" />
+    <None Remove="Quotes.Tests.Integration/**" />
   </ItemGroup>
 
   <ItemGroup>
