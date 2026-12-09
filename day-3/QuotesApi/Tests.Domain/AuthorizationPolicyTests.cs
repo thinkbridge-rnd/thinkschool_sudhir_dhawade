@@ -12,8 +12,8 @@ namespace Tests.Domain;
 
 // Integration tests that boot the real app in-memory and verify
 // that the two authorization policies produce the right HTTP status codes.
-public class AuthorizationPolicyTests(WebApplicationFactory<Program> factory)
-    : IClassFixture<WebApplicationFactory<Program>>
+public class AuthorizationPolicyTests(CustomWebApplicationFactory factory)
+    : IClassFixture<CustomWebApplicationFactory>
 {
     // --- helpers -----------------------------------------------------------
 
@@ -106,7 +106,74 @@ public class AuthorizationPolicyTests(WebApplicationFactory<Program> factory)
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
-    //Test: 
+    [Fact]
+    public async Task POST_quotes_with_expired_token_returns_401()
+    {
+        var client = CreateClient();
+
+        var opts = factory.Services.GetRequiredService<IOptions<JwtOptions>>().Value;
+        var key = new Microsoft.IdentityModel.Tokens.SymmetricSecurityKey(
+                      Encoding.UTF8.GetBytes(opts.Key));
+
+        // Token expired 10 minutes ago
+        var expiredToken = new Microsoft.IdentityModel.JsonWebTokens.JsonWebTokenHandler()
+            .CreateToken(new Microsoft.IdentityModel.Tokens.SecurityTokenDescriptor
+            {
+                Issuer = "quotes-api",
+                Audience = "quotes-client",
+                Subject = new System.Security.Claims.ClaimsIdentity([
+                    new System.Security.Claims.Claim("sub", "1"),
+                    new System.Security.Claims.Claim("scope", "quotes.write")
+                ]),
+                IssuedAt   = DateTime.UtcNow.AddMinutes(-25),
+                NotBefore  = DateTime.UtcNow.AddMinutes(-25),
+                Expires    = DateTime.UtcNow.AddMinutes(-10),
+                SigningCredentials = new Microsoft.IdentityModel.Tokens.SigningCredentials(
+                    key, Microsoft.IdentityModel.Tokens.SecurityAlgorithms.HmacSha256)
+            });
+
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", expiredToken);
+
+        var response = await client.PostAsync("/api/quotes",
+            JsonBody(new { author = "Seneca", text = "Every new beginning comes from some other beginning's end." }));
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Refresh_after_reuse_returns_401_for_new_token_too()
+    {
+        var client = CreateClient();
+
+        // 1. Login to get a refresh token
+        var loginResp = await client.PostAsync("/api/auth/login",
+            JsonBody(new { email = "test@quotes.dev", password = "Passw0rd!" }));
+        loginResp.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var loginBody    = await loginResp.Content.ReadAsStringAsync();
+        var loginJson    = JsonDocument.Parse(loginBody).RootElement;
+        var refreshToken1 = loginJson.GetProperty("refreshToken").GetString()!;
+
+        // 2. Rotate once — get a second refresh token
+        var rotateResp = await client.PostAsync("/api/auth/refresh",
+            JsonBody(new { refreshToken = refreshToken1 }));
+        rotateResp.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var rotateBody    = await rotateResp.Content.ReadAsStringAsync();
+        var rotateJson    = JsonDocument.Parse(rotateBody).RootElement;
+        var refreshToken2 = rotateJson.GetProperty("refreshToken").GetString()!;
+
+        // 3. Replay the already-used refreshToken1 — triggers reuse detection, revokes entire family
+        var reuseResp = await client.PostAsync("/api/auth/refresh",
+            JsonBody(new { refreshToken = refreshToken1 }));
+        reuseResp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        // 4. The legitimate refreshToken2 from the same family must also be revoked
+        var validAfterReuseResp = await client.PostAsync("/api/auth/refresh",
+            JsonBody(new { refreshToken = refreshToken2 }));
+        validAfterReuseResp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
 
     [Fact]
     public async Task DELETE_quote_owned_by_another_user_returns_403()

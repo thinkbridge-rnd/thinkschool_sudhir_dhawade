@@ -31,6 +31,7 @@ public static class ServiceExtensions
 
         services.AddScoped<IQuoteRepository, QuoteRepository>();
         services.AddScoped<ICollectionRepository, CollectionRepository>();
+        services.AddScoped<RefreshTokenService>();
 
         services.Configure<JwtOptions>(configuration.GetSection("Jwt"));
         services.AddSingleton<JwtFactory>();
@@ -63,7 +64,7 @@ public static class ServiceExtensions
             })
             .AddJwtBearer(SelfIssuedScheme, o =>
             {
-                o.MapInboundClaims = false; // keep "sub" as "sub", not ClaimTypes.NameIdentifier
+                o.MapInboundClaims = false;
                 o.TokenValidationParameters = new TokenValidationParameters
                 {
                     ValidIssuer      = "quotes-api",
@@ -76,6 +77,7 @@ public static class ServiceExtensions
             })
             .AddJwtBearer(EntraScheme, o =>
             {
+                o.MapInboundClaims = false;
                 // Authority makes the middleware download Entra's OIDC discovery
                 // document once and cache the public signing keys automatically.
                 o.Authority = $"https://login.microsoftonline.com/{tenantId}/v2.0";
@@ -127,8 +129,8 @@ public static class ServiceExtensions
                 {
                     Email = "other@quotes.dev",
                     PasswordHash = BCrypt.Net.BCrypt.HashPassword("Passw0rd!")
-                }
-            );
+                });
+
             await db.SaveChangesAsync();
         }
     }
