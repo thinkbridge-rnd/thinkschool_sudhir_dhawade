@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 jobs:
-  test:
+  unit-and-integration:
     runs-on: ubuntu-latest
 
     steps:
@@ -25,5 +25,34 @@ jobs:
       - name: Build
         run: dotnet build day-3/QuotesApi/QuotesApi.csproj --no-restore
 
-      - name: Test
-        run: dotnet test day-3/QuotesApi/Tests.Domain/Tests.Domain.csproj --no-build --logger "console;verbosity=normal"
+      - name: Unit tests (Tests.Domain)
+        run: dotnet test day-3/QuotesApi/Tests.Domain/Tests.Domain.csproj --logger "console;verbosity=normal"
+
+      - name: Unit tests (Quotes.Tests.Unit)
+        run: dotnet test day-3/QuotesApi/Quotes.Tests.Unit/Quotes.Tests.Unit.csproj --logger "console;verbosity=normal"
+
+      - name: Integration tests — SQLite
+        run: dotnet test day-3/QuotesApi/Quotes.Tests.Integration/Quotes.Tests.Integration.csproj --logger "console;verbosity=normal"
+
+  integration-sqlserver:
+    runs-on: ubuntu-latest
+    # Docker is available on ubuntu-latest; Testcontainers pulls the image automatically.
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.x"
+
+      - name: Restore integration project
+        run: dotnet restore day-3/QuotesApi/Quotes.Tests.Integration/Quotes.Tests.Integration.csproj
+
+      - name: Integration tests — SQL Server (Testcontainers)
+        run: >
+          dotnet test
+          day-3/QuotesApi/Quotes.Tests.Integration/Quotes.Tests.Integration.csproj
+          --filter "FullyQualifiedName~SqlServer"
+          --logger "console;verbosity=normal"
