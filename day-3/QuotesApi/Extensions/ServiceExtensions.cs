@@ -63,6 +63,7 @@ public static class ServiceExtensions
             })
             .AddJwtBearer(SelfIssuedScheme, o =>
             {
+                o.MapInboundClaims = false; // keep "sub" as "sub", not ClaimTypes.NameIdentifier
                 o.TokenValidationParameters = new TokenValidationParameters
                 {
                     ValidIssuer      = "quotes-api",
@@ -113,14 +114,21 @@ public static class ServiceExtensions
 
         await db.Database.MigrateAsync();
 
-        // Seed a development user if none exist.
+        // Seed two development users for testing ownership policies.
         if (!db.Users.Any())
         {
-            db.Users.Add(new QuotesApi.Models.User
-            {
-                Email = "test@quotes.dev",
-                PasswordHash = BCrypt.Net.BCrypt.HashPassword("Passw0rd!")
-            });
+            db.Users.AddRange(
+                new QuotesApi.Models.User
+                {
+                    Email = "test@quotes.dev",
+                    PasswordHash = BCrypt.Net.BCrypt.HashPassword("Passw0rd!")
+                },
+                new QuotesApi.Models.User
+                {
+                    Email = "other@quotes.dev",
+                    PasswordHash = BCrypt.Net.BCrypt.HashPassword("Passw0rd!")
+                }
+            );
             await db.SaveChangesAsync();
         }
     }
