@@ -112,6 +112,10 @@ public static class ServiceExtensions
     {
         await using var scope = services.CreateAsyncScope();
 
+        var config = scope.ServiceProvider.GetRequiredService<IConfiguration>();
+        if (config.GetValue<bool>("Database:SkipMigrations"))
+            return;
+
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
         await db.Database.MigrateAsync();
