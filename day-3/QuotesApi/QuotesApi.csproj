@@ -10,6 +10,9 @@
     <Compile Remove="Tests.Domain/**/*.cs" />
     <Content Remove="Tests.Domain/**" />
     <None Remove="Tests.Domain/**" />
+    <Compile Remove="Quotes.Tests.Unit/**/*.cs" />
+    <Content Remove="Quotes.Tests.Unit/**" />
+    <None Remove="Quotes.Tests.Unit/**" />
   </ItemGroup>
 
   <ItemGroup>
