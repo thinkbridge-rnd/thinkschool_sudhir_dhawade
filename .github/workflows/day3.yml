@@ -32,7 +32,11 @@ jobs:
         run: dotnet test day-3/QuotesApi/Quotes.Tests.Unit/Quotes.Tests.Unit.csproj --logger "console;verbosity=normal"
 
       - name: Integration tests — SQLite
-        run: dotnet test day-3/QuotesApi/Quotes.Tests.Integration/Quotes.Tests.Integration.csproj --logger "console;verbosity=normal"
+        run: >
+          dotnet test
+          day-3/QuotesApi/Quotes.Tests.Integration/Quotes.Tests.Integration.csproj
+          --filter "FullyQualifiedName!~SqlServer"
+          --logger "console;verbosity=normal"
 
   integration-sqlserver:
     runs-on: ubuntu-latest

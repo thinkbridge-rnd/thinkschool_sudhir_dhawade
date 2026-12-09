@@ -1,15 +1,13 @@
 using System.Net;
 using System.Text.Json;
 using FluentAssertions;
-using Microsoft.Extensions.DependencyInjection;
-using QuotesApi.Data;
 
 namespace Quotes.Tests.Integration;
 
 // Same endpoint coverage as QuoteEndpointTests but backed by a real SQL Server container.
-// IAsyncLifetime on SqlServerFactory starts/stops the container around the class.
+// [Collection("SqlServer")] shares one container instance across all SqlServer test classes.
+[Collection("SqlServer")]
 public class QuoteEndpointSqlServerTests(SqlServerFactory factory)
-    : IClassFixture<SqlServerFactory>
 {
     // --- GET /api/quotes ---
 

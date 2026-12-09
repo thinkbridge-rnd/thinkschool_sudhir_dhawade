@@ -2,6 +2,7 @@ using DotNet.Testcontainers.Builders;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using QuotesApi.Data;
 using Testcontainers.MsSql;
@@ -21,10 +22,9 @@ public sealed class SqlServerFactory : WebApplicationFactory<Program>, IAsyncLif
     {
         await _db.StartAsync();
 
-        // Apply EF migrations so the schema is ready before any test runs.
         using var scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        await db.Database.MigrateAsync();
+        await db.Database.EnsureCreatedAsync();
     }
 
     public new async Task DisposeAsync()
@@ -37,15 +37,25 @@ public sealed class SqlServerFactory : WebApplicationFactory<Program>, IAsyncLif
     {
         builder.ConfigureServices(services =>
         {
-            var descriptor = services.SingleOrDefault(
-                d => d.ServiceType == typeof(DbContextOptions<AppDbContext>));
-            if (descriptor is not null)
-                services.Remove(descriptor);
+            // EF Core 8+ registers both DbContextOptions<T> and IDbContextOptionsConfiguration<T>.
+            // Removing only the options object leaves the SQLite config delegate behind, which
+            // causes "two providers registered" at runtime. Remove both.
+            var toRemove = services
+                .Where(d =>
+                    d.ServiceType == typeof(DbContextOptions<AppDbContext>) ||
+                    (d.ServiceType.IsGenericType &&
+                     d.ServiceType.GetGenericTypeDefinition() == typeof(IDbContextOptionsConfiguration<>) &&
+                     d.ServiceType.GenericTypeArguments[0] == typeof(AppDbContext)))
+                .ToList();
 
-            // Connection string is only available after InitializeAsync starts the container,
-            // but ConfigureWebHost is called lazily on first CreateClient(), so it's ready.
+            foreach (var d in toRemove)
+                services.Remove(d);
+
             services.AddDbContext<AppDbContext>(o =>
                 o.UseSqlServer(_db.GetConnectionString()));
         });
+
+        // Skip Program.cs MigrateAsync — schema is created by EnsureCreatedAsync in InitializeAsync.
+        builder.UseSetting("Database:SkipMigrations", "true");
     }
 }
