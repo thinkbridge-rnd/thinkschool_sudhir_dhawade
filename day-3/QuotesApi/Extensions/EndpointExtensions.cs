@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using QuotesApi.Models;
 using QuotesApi.Repositories;
 using QuotesApi.Services;
@@ -43,8 +44,9 @@ public static class EndpointExtensions
             });
         });
 
-        // POST: /api/quotes — requires a valid JWT
+        // POST: /api/quotes — requires scope = quotes.write
         group.MapPost("/", async (
+            ClaimsPrincipal user,
             CreateQuoteRequest? request,
             IQuoteRepository repo,
             IClock clock,
@@ -56,10 +58,13 @@ public static class EndpointExtensions
                     ["body"] = ["Request body is required."]
                 });
 
+            var ownerId = user.FindFirstValue("sub") ?? string.Empty;
+
             var result = Quote.Create(
                 request.Author ?? string.Empty,
                 request.Text ?? string.Empty,
-                clock.UtcNow);
+                clock.UtcNow,
+                ownerId);
 
             if (!result.IsSuccess)
                 return Results.ValidationProblem(new Dictionary<string, string[]>
@@ -70,7 +75,7 @@ public static class EndpointExtensions
             var created = await repo.AddAsync(result.Value!, ct);
 
             return Results.Created($"/api/quotes/{created.Id}", created);
-        }).RequireAuthorization();
+        }).RequireAuthorization("can-edit-quotes");
 
         // GET: /api/quotes/{id}
         group.MapGet("/{id:int}", async (
@@ -107,7 +112,7 @@ public static class EndpointExtensions
             await repo.UpdateAsync(quote, ct);
 
             return Results.NoContent();
-        }).RequireAuthorization();
+        }).RequireAuthorization("can-delete-own-quote");
 
         return app;
     }

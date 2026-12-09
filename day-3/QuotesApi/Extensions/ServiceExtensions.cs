@@ -1,10 +1,12 @@
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using BCrypt.Net;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.Net.Http.Headers;
+using QuotesApi.Authorization;
 using QuotesApi.Data;
 using QuotesApi.Repositories;
 using QuotesApi.Services;
@@ -85,7 +87,19 @@ public static class ServiceExtensions
                 };
             });
 
-        services.AddAuthorization();
+        // Policy 1 — claim-based: token must carry scope = quotes.write
+        // Policy 2 — custom requirement: user can only delete their own quote
+        services.AddAuthorization(options =>
+        {
+            options.AddPolicy("can-edit-quotes",
+                p => p.RequireClaim("scope", "quotes.write"));
+
+            options.AddPolicy("can-delete-own-quote",
+                p => p.AddRequirements(new OwnQuoteRequirement()));
+        });
+
+        // OwnQuoteHandler is scoped because it depends on IQuoteRepository (scoped).
+        services.AddScoped<IAuthorizationHandler, OwnQuoteHandler>();
 
         return services;
     }

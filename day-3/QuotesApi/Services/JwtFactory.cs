@@ -19,7 +19,10 @@ public sealed class JwtFactory(IOptions<JwtOptions> options, IClock clock)
         {
             Issuer = "quotes-api",
             Audience = "quotes-client",
-            Subject = new ClaimsIdentity([new Claim("sub", userId.ToString())]),
+            Subject = new ClaimsIdentity([
+                new Claim("sub", userId.ToString()),
+                new Claim("scope", "quotes.write")
+            ]),
             IssuedAt = now,
             NotBefore = now,
             Expires = now.AddMinutes(options.Value.AccessMinutes),
