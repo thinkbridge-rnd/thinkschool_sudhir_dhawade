@@ -28,7 +28,7 @@ public static class CollectionEndpointExtensions
             return Results.Created(
                 $"/api/collections/{created.Id}?ownerId={Uri.EscapeDataString(created.OwnerId)}",
                 created);
-        });
+        }).RequireAuthorization();
 
         group.MapGet("/{id:int}", async (
             int id,
@@ -81,7 +81,7 @@ public static class CollectionEndpointExtensions
             await collectionRepo.UpdateAsync(collection, ct);
 
             return Results.Ok(collection);
-        });
+        }).RequireAuthorization();
 
         group.MapDelete("/{id:int}/items/{quoteId:int}", async (
             int id,
@@ -104,7 +104,7 @@ public static class CollectionEndpointExtensions
             await repo.UpdateAsync(collection, ct);
 
             return Results.Ok(collection);
-        });
+        }).RequireAuthorization();
 
         return app;
     }

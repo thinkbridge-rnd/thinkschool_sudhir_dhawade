@@ -53,7 +53,7 @@ public class CancellationTests
     {
         // Boot the real app but swap ICollectionRepository with BlockingRepo.
         var repo = new BlockingRepo();
-        await using var factory = new WebApplicationFactory<Program>()
+        await using var factory = new CustomWebApplicationFactory()
             .WithWebHostBuilder(b =>
                 b.ConfigureTestServices(s =>
                     s.AddScoped<ICollectionRepository>(_ => repo)));

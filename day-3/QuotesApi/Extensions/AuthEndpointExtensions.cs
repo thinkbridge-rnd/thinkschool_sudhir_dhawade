@@ -5,10 +5,14 @@ using QuotesApi.Services;
 namespace QuotesApi.Extensions;
 
 public record LoginRequest(string Email, string Password);
+public record RefreshRequest(string RefreshToken);
+public record LogoutRequest(string RefreshToken);
 
 public record TokenResponse(
     string AccessToken,
-    int ExpiresIn);
+    int ExpiresIn,
+    string RefreshToken,
+    int RefreshExpiresInDays = 7);
 
 public static class AuthEndpointExtensions
 {
@@ -17,12 +21,11 @@ public static class AuthEndpointExtensions
         var group = app.MapGroup("/api/auth");
 
         // POST /api/auth/login
-        // Takes email + password, returns a signed JWT access token.
-        // BCrypt.Verify does a constant-time comparison — safe against timing attacks.
+        // Returns access token (short-lived) + refresh token (7 days, single-use).
         group.MapPost("/login", async (
             LoginRequest? request,
             AppDbContext db,
-            JwtFactory jwt,
+            RefreshTokenService tokenSvc,
             CancellationToken ct) =>
         {
             if (request is null || string.IsNullOrWhiteSpace(request.Email)
@@ -40,9 +43,60 @@ public static class AuthEndpointExtensions
             if (user is null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
                 return Results.Unauthorized();
 
+            var family = Guid.NewGuid();
+            var (accessToken, rawRefresh) =
+                await tokenSvc.IssueAsync(user.Id, family, ct);
+
             return Results.Ok(new TokenResponse(
-                jwt.Create(user.Id),
-                jwt.ExpiresInSeconds));
+                accessToken,
+                ExpiresIn: 900,
+                RefreshToken: rawRefresh));
+        });
+
+        // POST /api/auth/refresh
+        // Rotate: validates + revokes old token, issues new pair.
+        // If a revoked token is replayed, entire family is revoked (reuse detection).
+        group.MapPost("/refresh", async (
+            RefreshRequest? request,
+            RefreshTokenService tokenSvc,
+            CancellationToken ct) =>
+        {
+            if (request is null || string.IsNullOrWhiteSpace(request.RefreshToken))
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["refreshToken"] = ["Refresh token is required."]
+                });
+
+            var result = await tokenSvc.RotateAsync(request.RefreshToken, ct);
+
+            if (result is null)
+                return Results.Problem(
+                    statusCode: StatusCodes.Status401Unauthorized,
+                    title: "Invalid refresh token",
+                    detail: "Token is expired, revoked, or reuse was detected.");
+
+            var (accessToken, rawRefresh) = result.Value;
+            return Results.Ok(new TokenResponse(
+                accessToken,
+                ExpiresIn: 900,
+                RefreshToken: rawRefresh));
+        });
+
+        // POST /api/auth/logout
+        // Revokes the refresh token so it can never be used again.
+        group.MapPost("/logout", async (
+            LogoutRequest? request,
+            RefreshTokenService tokenSvc,
+            CancellationToken ct) =>
+        {
+            if (request is null || string.IsNullOrWhiteSpace(request.RefreshToken))
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["refreshToken"] = ["Refresh token is required."]
+                });
+
+            await tokenSvc.RevokeAsync(request.RefreshToken, ct);
+            return Results.NoContent();
         });
 
         return app;
