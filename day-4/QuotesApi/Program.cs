@@ -1,11 +1,23 @@
+using Azure.Identity;
+using Azure.Monitor.OpenTelemetry.AspNetCore;
 using QuotesApi.Extensions;
 using QuotesApi.Middleware;
 using QuotesApi.Observability;
+using OpenTelemetry.Logs;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Key Vault is loaded only when KeyVault:Uri is set (appsettings.Development.json;
+// the test factories blank it so tests/CI never call Azure). Must run BEFORE anything
+// reads secrets: "AzureMonitor--ConnectionString" in the vault becomes
+// AzureMonitor:ConnectionString here ("--" -> ":"). Locally, DefaultAzureCredential
+// uses your `az login` identity (needs the "Key Vault Secrets User" role).
+var keyVaultUri = builder.Configuration["KeyVault:Uri"];
+if (!string.IsNullOrWhiteSpace(keyVaultUri))
+    builder.Configuration.AddAzureKeyVault(new Uri(keyVaultUri), new DefaultAzureCredential());
 
 // Serilog replaces the default logger. Configured per-host (no static Log.Logger /
 // bootstrap logger) so multiple WebApplicationFactory instances in tests don't hit
@@ -33,7 +45,7 @@ builder.Host.UseSerilog((ctx, services, cfg) => cfg
 // OTLP endpoint comes from OTEL_EXPORTER_OTLP_ENDPOINT (default http://localhost:4317).
 // OpenTelemetry:OtlpExporter:Enabled=false (set by the test factories) skips the
 // exporter, so tests never need a collector or wait on export retries at shutdown.
-builder.Services.AddOpenTelemetry()
+var otel = builder.Services.AddOpenTelemetry()
     .ConfigureResource(r => r.AddService(Telemetry.ServiceName))
     .WithTracing(t =>
     {
@@ -44,7 +56,22 @@ builder.Services.AddOpenTelemetry()
 
         if (builder.Configuration.GetValue("OpenTelemetry:OtlpExporter:Enabled", true))
             t.AddOtlpExporter();
-    });
+    })
+    // OpenTelemetry log pipeline. Serilog (writeToProviders: true) forwards every event to
+    // its ILoggerProvider. LogTraceFlagsProcessor is registered here, before
+    // UseAzureMonitor() adds its exporter, so it runs first: without it Azure Monitor
+    // drops every log written inside a request (see the processor for why).
+    .WithLogging(l => l.AddProcessor(new LogTraceFlagsProcessor()));
+
+// Azure Monitor (App Insights) only when a connection string is configured — it comes
+// from Key Vault, never from a committed file. UseAzureMonitor reads
+// AzureMonitor:ConnectionString itself and exports traces (including the custom
+// rotate-refresh-token span), metrics and logs. It runs alongside the OTLP exporter above.
+// Its OpenTelemetry ILoggerProvider is registered after ClearProviders(), so Serilog's
+// writeToProviders: true forwards every event to it; structured properties such as
+// QuoteId/UserId land in App Insights as customDimensions.
+if (!string.IsNullOrWhiteSpace(builder.Configuration["AzureMonitor:ConnectionString"]))
+    otel.UseAzureMonitor();
 
 builder.Services.AddProblemDetails();
 

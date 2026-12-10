@@ -26,6 +26,12 @@ public sealed class CustomWebApplicationFactory : WebApplicationFactory<Program>
         // No OTLP collector in tests: skip the exporter (tracing itself stays on).
         builder.UseSetting("OpenTelemetry:OtlpExporter:Enabled", "false");
 
+        // Never reach Azure from tests/CI. appsettings.Development.json sets KeyVault:Uri
+        // and WebApplicationFactory runs as Development, so blank it explicitly. Blank the
+        // connection string too, so no Azure Monitor exporter starts even if an env var sets it.
+        builder.UseSetting("KeyVault:Uri", "");
+        builder.UseSetting("AzureMonitor:ConnectionString", "");
+
         builder.ConfigureServices(services =>
         {
             var descriptor = services.SingleOrDefault(
