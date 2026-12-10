@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using BCrypt.Net;
-using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.Net.Http.Headers;
 using QuotesApi.Authorization;
@@ -15,8 +14,8 @@ namespace QuotesApi.Extensions;
 
 public static class ServiceExtensions
 {
-    private const string SelfIssuedScheme = "SelfIssued";
-    private const string EntraScheme = "Entra";
+    private const string SelfIssuedScheme = AuthSchemeSelector.SelfIssued;
+    private const string EntraScheme = AuthSchemeSelector.Entra;
     private const string MultiScheme = "MultiScheme";
 
     public static IServiceCollection AddInfrastructure(
@@ -46,21 +45,8 @@ public static class ServiceExtensions
             .AddPolicyScheme(MultiScheme, MultiScheme, o =>
             {
                 o.ForwardDefaultSelector = ctx =>
-                {
-                    var header = ctx.Request.Headers[HeaderNames.Authorization]
-                                            .FirstOrDefault();
-                    if (header?.StartsWith("Bearer ") == true)
-                    {
-                        var raw = header["Bearer ".Length..].Trim();
-                        var handler = new JsonWebTokenHandler();
-                        if (handler.CanReadToken(raw) &&
-                            handler.ReadJsonWebToken(raw).Issuer
-                                   .Contains("microsoftonline.com",
-                                             StringComparison.OrdinalIgnoreCase))
-                            return EntraScheme;
-                    }
-                    return SelfIssuedScheme;
-                };
+                    AuthSchemeSelector.Select(
+                        ctx.Request.Headers[HeaderNames.Authorization].FirstOrDefault());
             })
             .AddJwtBearer(SelfIssuedScheme, o =>
             {

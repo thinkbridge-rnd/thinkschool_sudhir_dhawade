@@ -130,6 +130,23 @@ public class QuoteEndpointTests(IntegrationFactory factory)
         deleteResp.StatusCode.Should().Be(HttpStatusCode.NoContent);
     }
 
+    // OwnQuoteHandler does not Succeed when the quote doesn't exist, so authorization
+    // fails before the endpoint runs: 403, not 404. Deliberate — it doesn't reveal which
+    // ids exist, and succeeding on "not found" would open a check-then-act window.
+    [Fact]
+    public async Task DELETE_NonexistentQuote_Returns403()
+    {
+        // Arrange
+        var client = factory.CreateClient();
+        Helpers.Authorize(client, factory, userId: 1);
+
+        // Act
+        var response = await client.DeleteAsync("/api/quotes/999999");
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
     // Builds a token with sub but no scope claim.
     private static string TokenWithoutScope(IntegrationFactory factory)
     {

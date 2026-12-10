@@ -24,8 +24,11 @@ public sealed class OwnQuoteHandler(IQuoteRepository repo)
             return;
 
         var quote = await repo.GetByIdAsync(quoteId, CancellationToken.None);
+        // Not found → fail (no Succeed) → 403, NOT 404: the endpoint never runs.
+        // Deliberate: doesn't reveal which ids exist, and succeeding here would let the
+        // endpoint act on a quote created with this id after the ownership check.
         if (quote is null)
-            return; // not found → let the endpoint return 404 normally
+            return;
 
         if (quote.OwnerId == sub)
             context.Succeed(requirement);
