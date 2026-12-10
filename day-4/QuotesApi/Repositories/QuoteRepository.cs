@@ -35,7 +35,8 @@ public class QuoteRepository(
         db.Quotes.Add(quote);
         await db.SaveChangesAsync(ct);
 
-        logger.LogInformation("Created quote with ID {QuoteId}", quote.Id);
+        logger.LogInformation(
+            "Created quote {QuoteId} for user {UserId}", quote.Id, quote.OwnerId);
 
         return quote;
     }
