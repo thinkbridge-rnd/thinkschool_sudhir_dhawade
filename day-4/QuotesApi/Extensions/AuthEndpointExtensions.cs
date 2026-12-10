@@ -26,6 +26,7 @@ public static class AuthEndpointExtensions
             LoginRequest? request,
             AppDbContext db,
             RefreshTokenService tokenSvc,
+            JwtFactory jwt,
             CancellationToken ct) =>
         {
             if (request is null || string.IsNullOrWhiteSpace(request.Email)
@@ -49,7 +50,7 @@ public static class AuthEndpointExtensions
 
             return Results.Ok(new TokenResponse(
                 accessToken,
-                ExpiresIn: 900,
+                ExpiresIn: jwt.ExpiresInSeconds,
                 RefreshToken: rawRefresh));
         });
 
@@ -59,6 +60,7 @@ public static class AuthEndpointExtensions
         group.MapPost("/refresh", async (
             RefreshRequest? request,
             RefreshTokenService tokenSvc,
+            JwtFactory jwt,
             CancellationToken ct) =>
         {
             if (request is null || string.IsNullOrWhiteSpace(request.RefreshToken))
@@ -78,7 +80,7 @@ public static class AuthEndpointExtensions
             var (accessToken, rawRefresh) = result.Value;
             return Results.Ok(new TokenResponse(
                 accessToken,
-                ExpiresIn: 900,
+                ExpiresIn: jwt.ExpiresInSeconds,
                 RefreshToken: rawRefresh));
         });
 
