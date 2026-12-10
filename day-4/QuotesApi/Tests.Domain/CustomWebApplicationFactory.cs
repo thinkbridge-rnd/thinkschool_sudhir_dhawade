@@ -23,6 +23,9 @@ public sealed class CustomWebApplicationFactory : WebApplicationFactory<Program>
         _keeper = new SqliteConnection(cs);
         _keeper.Open();
 
+        // No OTLP collector in tests: skip the exporter (tracing itself stays on).
+        builder.UseSetting("OpenTelemetry:OtlpExporter:Enabled", "false");
+
         builder.ConfigureServices(services =>
         {
             var descriptor = services.SingleOrDefault(

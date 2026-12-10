@@ -1,8 +1,10 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using QuotesApi.Data;
 using QuotesApi.Models;
+using QuotesApi.Observability;
 
 namespace QuotesApi.Services;
 
@@ -40,6 +42,11 @@ public sealed class RefreshTokenService(
     public async Task<(string AccessToken, string RawRefresh)?> RotateAsync(
         string raw, CancellationToken ct)
     {
+        // Custom span: auto-instrumentation shows the individual SQL statements, but not
+        // that they form one rotation, nor how it ended. Only non-sensitive tags here:
+        // never the raw token, its hash, or anything that identifies the user beyond the id.
+        using var activity = Telemetry.Source.StartActivity(Telemetry.RotateRefreshTokenSpan);
+
         var hash = Hash(raw);
         var now  = clock.UtcNow;
 
@@ -47,7 +54,10 @@ public sealed class RefreshTokenService(
             .AsNoTracking()
             .SingleOrDefaultAsync(t => t.Token == hash, ct);
 
-        if (old is null) return null;
+        if (old is null)
+            return Outcome(activity, Telemetry.RefreshOutcome.Invalid);
+
+        activity?.SetTag(Telemetry.UserIdTag, old.UserId);
 
         // ReplacedByToken set means this token was already used once — reuse detected.
         if (old.ReplacedByToken is not null)
@@ -56,11 +66,11 @@ public sealed class RefreshTokenService(
             log.LogWarning(
                 "SECURITY: refresh token reuse detected. UserId={UserId} FamilyId={FamilyId}",
                 old.UserId, old.FamilyId);
-            return null;
+            return Outcome(activity, Telemetry.RefreshOutcome.ReuseDetected);
         }
 
         if (old.RevokedAt is not null || old.ExpiresAt <= now)
-            return null;
+            return Outcome(activity, Telemetry.RefreshOutcome.Invalid);
 
         // Atomic claim: only one concurrent request can win this update.
         var nextRaw  = NewRaw();
@@ -73,7 +83,8 @@ public sealed class RefreshTokenService(
                 .SetProperty(t => t.ReplacedByToken, nextHash), ct);
 
         // Another concurrent request already claimed this token.
-        if (claimed == 0) return null;
+        if (claimed == 0)
+            return Outcome(activity, Telemetry.RefreshOutcome.Invalid);
 
         db.RefreshTokens.Add(new RefreshToken
         {
@@ -84,7 +95,14 @@ public sealed class RefreshTokenService(
         });
         await db.SaveChangesAsync(ct);
 
+        activity?.SetTag(Telemetry.RefreshOutcomeTag, Telemetry.RefreshOutcome.Rotated);
         return (jwt.Create(old.UserId), nextRaw);
+    }
+
+    private static (string, string)? Outcome(Activity? activity, string outcome)
+    {
+        activity?.SetTag(Telemetry.RefreshOutcomeTag, outcome);
+        return null;
     }
 
     // Called on POST /api/auth/logout.

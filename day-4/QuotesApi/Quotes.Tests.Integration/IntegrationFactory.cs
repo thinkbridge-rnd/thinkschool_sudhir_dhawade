@@ -23,6 +23,9 @@ public sealed class IntegrationFactory : WebApplicationFactory<Program>
         _keeper = new SqliteConnection(cs);
         _keeper.Open();
 
+        // No OTLP collector in tests: skip the exporter (tracing itself stays on).
+        builder.UseSetting("OpenTelemetry:OtlpExporter:Enabled", "false");
+
         builder.ConfigureServices(services =>
         {
             // Replace real SQLite with the unique in-memory database.
