@@ -2,18 +2,26 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using QuotesApi.Data;
 using QuotesApi.Models;
 using QuotesApi.Observability;
 
 namespace QuotesApi.Services;
 
+// IOptionsSnapshot (re-read once per request scope) is safe here: a changed lifetime only
+// affects refresh tokens issued from then on; already-stored tokens keep their ExpiresAt.
+// NOT for JwtOptions: the signer (JwtFactory) and the SelfIssued validator must always
+// agree on key/issuer/audience, so both read IOptions once at startup.
 public sealed class RefreshTokenService(
     AppDbContext db,
     JwtFactory jwt,
     IClock clock,
+    IOptionsSnapshot<RefreshTokenOptions> refreshOptions,
     ILogger<RefreshTokenService> log)
 {
+    public TimeSpan Lifetime => refreshOptions.Value.Lifetime;
+
     static string NewRaw() =>
         Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
 
@@ -31,7 +39,7 @@ public sealed class RefreshTokenService(
             Token     = Hash(raw),
             UserId    = userId,
             FamilyId  = family,
-            ExpiresAt = clock.UtcNow.AddDays(7)
+            ExpiresAt = clock.UtcNow + Lifetime
         });
         await db.SaveChangesAsync(ct);
         return (jwt.Create(userId), raw);
@@ -91,7 +99,7 @@ public sealed class RefreshTokenService(
             Token     = nextHash,
             UserId    = old.UserId,
             FamilyId  = old.FamilyId,
-            ExpiresAt = now.AddDays(7)
+            ExpiresAt = now + Lifetime
         });
         await db.SaveChangesAsync(ct);
 

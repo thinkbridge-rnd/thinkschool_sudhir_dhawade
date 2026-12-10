@@ -1,8 +1,8 @@
-using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using BCrypt.Net;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.Net.Http.Headers;
 using QuotesApi.Authorization;
@@ -32,10 +32,20 @@ public static class ServiceExtensions
         services.AddScoped<ICollectionRepository, CollectionRepository>();
         services.AddScoped<RefreshTokenService>();
 
-        services.Configure<JwtOptions>(configuration.GetSection("Jwt"));
+        // Jwt:SigningKey is a secret. Locally it comes from user-secrets; in production
+        // from Key Vault secret "Jwt--SigningKey" (AddAzureKeyVault in Program.cs maps
+        // "--" to ":"). ValidateOnStart: a missing/short key fails at boot, not at login.
+        services.AddOptions<JwtOptions>()
+            .Bind(configuration.GetSection(JwtOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddOptions<RefreshTokenOptions>()
+            .Bind(configuration.GetSection(RefreshTokenOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
         services.AddSingleton<JwtFactory>();
+        services.AddSingleton<IConfigureOptions<JwtBearerOptions>, SelfIssuedJwtBearerSetup>();
 
-        var jwtKey    = configuration["Jwt:Key"]!;
         var tenantId  = configuration["Entra:TenantId"]!;
         var entraAud  = configuration["Entra:Audience"]!;
 
@@ -48,19 +58,8 @@ public static class ServiceExtensions
                     AuthSchemeSelector.Select(
                         ctx.Request.Headers[HeaderNames.Authorization].FirstOrDefault());
             })
-            .AddJwtBearer(SelfIssuedScheme, o =>
-            {
-                o.MapInboundClaims = false;
-                o.TokenValidationParameters = new TokenValidationParameters
-                {
-                    ValidIssuer      = "quotes-api",
-                    ValidAudience    = "quotes-client",
-                    IssuerSigningKey = new SymmetricSecurityKey(
-                                           Encoding.UTF8.GetBytes(jwtKey)),
-                    ValidAlgorithms  = [SecurityAlgorithms.HmacSha256],
-                    ClockSkew        = TimeSpan.Zero
-                };
-            })
+            // Configured by SelfIssuedJwtBearerSetup from JwtOptions (registered above).
+            .AddJwtBearer(SelfIssuedScheme)
             .AddJwtBearer(EntraScheme, o =>
             {
                 o.MapInboundClaims = false;

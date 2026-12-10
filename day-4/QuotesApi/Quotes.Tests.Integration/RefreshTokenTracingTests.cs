@@ -4,7 +4,6 @@ using FluentAssertions;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using NSubstitute;
 using QuotesApi.Data;
 using QuotesApi.Observability;
@@ -140,9 +139,9 @@ public sealed class RefreshTokenTracingTests : IDisposable
             clock = Substitute.For<IClock>();
             clock.UtcNow.Returns(Now);
         }
-        var jwt = new JwtFactory(
-            Options.Create(new JwtOptions { Key = "tracing-test-key-must-be-at-least-32-chars!" }), clock);
-        var service = new RefreshTokenService(db, jwt, clock, NullLogger<RefreshTokenService>.Instance);
+        var jwt = new JwtFactory(TestOptions.Jwt(), clock);
+        var service = new RefreshTokenService(
+            db, jwt, clock, TestOptions.Refresh(), NullLogger<RefreshTokenService>.Instance);
         _stopped.Clear(); // ignore anything emitted during setup
         return service;
     }

@@ -13,29 +13,38 @@ public class JwtFactoryTests
     private static readonly DateTimeOffset FrozenNow =
         new(2026, 6, 1, 10, 0, 0, TimeSpan.Zero);
 
-    private static JwtFactory BuildFactory(int accessMinutes = 15)
+    // Deliberately different from appsettings.json, to prove nothing is hardcoded.
+    private static readonly JwtOptions TestJwt = new()
+    {
+        SigningKey = "unit-test-key-must-be-at-least-32-chars!",
+        Issuer = "unit-test-issuer",
+        Audience = "unit-test-audience",
+        AccessTokenLifetime = TimeSpan.FromMinutes(15)
+    };
+
+    private static JwtFactory BuildFactory(TimeSpan? accessTokenLifetime = null)
     {
         var clock = Substitute.For<IClock>();
         clock.UtcNow.Returns(FrozenNow);
 
-        var options = Options.Create(new JwtOptions
+        var options = Options.Create(TestJwt with
         {
-            Key = "unit-test-key-must-be-at-least-32-chars!",
-            AccessMinutes = accessMinutes
+            AccessTokenLifetime = accessTokenLifetime ?? TestJwt.AccessTokenLifetime
         });
 
         return new JwtFactory(options, clock);
     }
 
-    private static JsonWebToken ParseToken(string raw, string key)
+    // Validates with TestJwt's issuer/audience/key: fails if JwtFactory ignores options.
+    private static JsonWebToken ParseToken(string raw)
     {
         var handler = new JsonWebTokenHandler();
-        var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key));
+        var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(TestJwt.SigningKey));
 
         var result = handler.ValidateTokenAsync(raw, new TokenValidationParameters
         {
-            ValidIssuer       = "quotes-api",
-            ValidAudience     = "quotes-client",
+            ValidIssuer       = TestJwt.Issuer,
+            ValidAudience     = TestJwt.Audience,
             IssuerSigningKey  = signingKey,
             ValidAlgorithms   = [SecurityAlgorithms.HmacSha256],
             ValidateLifetime  = false
@@ -58,10 +67,7 @@ public class JwtFactoryTests
     [Fact]
     public void Create_TokenContainsSubClaim()
     {
-        var factory = BuildFactory();
-        const string key = "unit-test-key-must-be-at-least-32-chars!";
-
-        var jwt = ParseToken(factory.Create(userId: 42), key);
+        var jwt = ParseToken(BuildFactory().Create(userId: 42));
 
         jwt.Subject.Should().Be("42");
     }
@@ -69,21 +75,26 @@ public class JwtFactoryTests
     [Fact]
     public void Create_TokenContainsScopeQuotesWrite()
     {
-        var factory = BuildFactory();
-        const string key = "unit-test-key-must-be-at-least-32-chars!";
-
-        var jwt = ParseToken(factory.Create(userId: 1), key);
+        var jwt = ParseToken(BuildFactory().Create(userId: 1));
 
         jwt.GetClaim("scope").Value.Should().Be("quotes.write");
     }
 
     [Fact]
-    public void Create_TokenExpiresAfterConfiguredMinutes()
+    public void Create_IssuerAndAudienceComeFromOptions()
     {
-        var factory = BuildFactory(accessMinutes: 15);
-        const string key = "unit-test-key-must-be-at-least-32-chars!";
+        var jwt = ParseToken(BuildFactory().Create(userId: 1));
 
-        var jwt = ParseToken(factory.Create(userId: 1), key);
+        jwt.Issuer.Should().Be(TestJwt.Issuer);
+        jwt.Audiences.Should().Equal(TestJwt.Audience);
+    }
+
+    [Fact]
+    public void Create_TokenExpiresAfterConfiguredLifetime()
+    {
+        var factory = BuildFactory(accessTokenLifetime: TimeSpan.FromMinutes(15));
+
+        var jwt = ParseToken(factory.Create(userId: 1));
 
         jwt.ValidTo.Should().Be(FrozenNow.UtcDateTime.AddMinutes(15));
     }
@@ -91,18 +102,15 @@ public class JwtFactoryTests
     [Fact]
     public void Create_UsesFrozenClockTime()
     {
-        var factory = BuildFactory();
-        const string key = "unit-test-key-must-be-at-least-32-chars!";
-
-        var jwt = ParseToken(factory.Create(userId: 1), key);
+        var jwt = ParseToken(BuildFactory().Create(userId: 1));
 
         jwt.IssuedAt.Should().Be(FrozenNow.UtcDateTime);
     }
 
     [Fact]
-    public void ExpiresInSeconds_MatchesAccessMinutes()
+    public void ExpiresInSeconds_MatchesAccessTokenLifetime()
     {
-        var factory = BuildFactory(accessMinutes: 30);
+        var factory = BuildFactory(accessTokenLifetime: TimeSpan.FromMinutes(30));
 
         factory.ExpiresInSeconds.Should().Be(1800);
     }

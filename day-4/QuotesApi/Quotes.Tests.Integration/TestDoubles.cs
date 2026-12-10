@@ -2,6 +2,9 @@ using System.Collections.Concurrent;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using NSubstitute;
+using QuotesApi.Services;
 using QuotesApi.Models;
 using QuotesApi.Repositories;
 
@@ -57,5 +60,24 @@ internal sealed class CapturingLoggerProvider : ILoggerProvider
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state,
             Exception? exception, Func<TState, Exception?, string> formatter) =>
             entries.Enqueue(new LogEntry(logLevel, category, formatter(state, exception)));
+    }
+}
+
+// Options for tests that construct JwtFactory / RefreshTokenService directly (no host).
+internal static class TestOptions
+{
+    public static IOptions<JwtOptions> Jwt() => Options.Create(new JwtOptions
+    {
+        SigningKey = "test-signing-key-at-least-32-characters!!",
+        Issuer = "quotes-api",
+        Audience = "quotes-client",
+        AccessTokenLifetime = TimeSpan.FromMinutes(15)
+    });
+
+    public static IOptionsSnapshot<RefreshTokenOptions> Refresh(TimeSpan? lifetime = null)
+    {
+        var snapshot = Substitute.For<IOptionsSnapshot<RefreshTokenOptions>>();
+        snapshot.Value.Returns(new RefreshTokenOptions { Lifetime = lifetime ?? TimeSpan.FromDays(7) });
+        return snapshot;
     }
 }

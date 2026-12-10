@@ -6,26 +6,29 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace QuotesApi.Services;
 
+// Singleton, so IOptions (read once): the signer must keep using the same key/issuer/
+// audience as the SelfIssued validator, which is also built once from JwtOptions.
 public sealed class JwtFactory(IOptions<JwtOptions> options, IClock clock)
 {
-    public int ExpiresInSeconds => options.Value.AccessMinutes * 60;
+    public int ExpiresInSeconds => (int)options.Value.AccessTokenLifetime.TotalSeconds;
 
     public string Create(int userId)
     {
+        var jwt = options.Value;
         var now = clock.UtcNow.UtcDateTime;
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(options.Value.Key));
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.SigningKey));
 
         return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
         {
-            Issuer = "quotes-api",
-            Audience = "quotes-client",
+            Issuer = jwt.Issuer,
+            Audience = jwt.Audience,
             Subject = new ClaimsIdentity([
                 new Claim("sub", userId.ToString()),
                 new Claim("scope", "quotes.write")
             ]),
             IssuedAt = now,
             NotBefore = now,
-            Expires = now.AddMinutes(options.Value.AccessMinutes),
+            Expires = now + jwt.AccessTokenLifetime,
             SigningCredentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256)
         });
     }
