@@ -35,6 +35,9 @@ public sealed class SqlServerFactory : WebApplicationFactory<Program>, IAsyncLif
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        // No OTLP collector in tests: skip the exporter (tracing itself stays on).
+        builder.UseSetting("OpenTelemetry:OtlpExporter:Enabled", "false");
+
         builder.ConfigureServices(services =>
         {
             // EF Core 8+ registers both DbContextOptions<T> and IDbContextOptionsConfiguration<T>.

@@ -1,5 +1,8 @@
 using QuotesApi.Extensions;
 using QuotesApi.Middleware;
+using QuotesApi.Observability;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
 using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -23,6 +26,25 @@ builder.Host.UseSerilog((ctx, services, cfg) => cfg
         "[{Timestamp:HH:mm:ss} {Level:u3}] {TraceId} {SourceContext}: {Message:lj}{NewLine}{Exception}"),
     preserveStaticLogger: true,
     writeToProviders: true);
+
+// Tracing. AddSource must use the SAME name as Telemetry.Source, or custom spans
+// (e.g. rotate-refresh-token) are dropped. ASP.NET Core instrumentation creates the
+// request Activity, so TraceIdLoggingMiddleware's TraceId == the exported trace id.
+// OTLP endpoint comes from OTEL_EXPORTER_OTLP_ENDPOINT (default http://localhost:4317).
+// OpenTelemetry:OtlpExporter:Enabled=false (set by the test factories) skips the
+// exporter, so tests never need a collector or wait on export retries at shutdown.
+builder.Services.AddOpenTelemetry()
+    .ConfigureResource(r => r.AddService(Telemetry.ServiceName))
+    .WithTracing(t =>
+    {
+        t.AddSource(Telemetry.ServiceName)
+            .AddAspNetCoreInstrumentation()
+            .AddEntityFrameworkCoreInstrumentation()
+            .AddHttpClientInstrumentation();
+
+        if (builder.Configuration.GetValue("OpenTelemetry:OtlpExporter:Enabled", true))
+            t.AddOtlpExporter();
+    });
 
 builder.Services.AddProblemDetails();
 
