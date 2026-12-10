@@ -2,7 +2,10 @@ using System.Net;
 using System.Text.Json;
 using FluentAssertions;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using NSubstitute;
+using QuotesApi.Data;
 using Microsoft.IdentityModel.JsonWebTokens;
 using QuotesApi.Services;
 
@@ -159,9 +162,10 @@ public class AuthEndpointTests(IntegrationFactory factory)
     public async Task LoginAndRefresh_NonDefaultAccessLifetime_ExpiresInMatchesTokenExpMinusIat()
     {
         // Arrange: a lifetime other than the 15-minute default, so a hardcoded 900 cannot pass.
+        // Set through configuration, the same path appsettings.json / Key Vault use.
         using var baseFactory = new IntegrationFactory();
         await using var shortLived = baseFactory.WithWebHostBuilder(b =>
-            b.ConfigureTestServices(s => s.Configure<JwtOptions>(o => o.AccessMinutes = 5)));
+            b.UseSetting("Jwt:AccessTokenLifetime", "00:05:00"));
         var client = shortLived.CreateClient();
 
         // Act
@@ -177,6 +181,40 @@ public class AuthEndpointTests(IntegrationFactory factory)
             var lifetime = (int)(jwt.ValidTo - jwt.IssuedAt).TotalSeconds;
             token.ExpiresIn.Should().Be(lifetime).And.Be(300);
         }
+    }
+
+    // --- refresh token lifetime comes from RefreshToken:Lifetime ---
+
+    [Fact]
+    public async Task Login_ConfiguredRefreshLifetime_StoredTokenExpiresAtNowPlusLifetime()
+    {
+        // Arrange: a lifetime other than the 7-day default, and a frozen clock so
+        // ExpiresAt can be compared exactly.
+        var now = new DateTimeOffset(2026, 12, 10, 9, 0, 0, TimeSpan.Zero);
+        var clock = Substitute.For<IClock>();
+        clock.UtcNow.Returns(now);
+
+        using var baseFactory = new IntegrationFactory();
+        await using var app = baseFactory.WithWebHostBuilder(b =>
+        {
+            b.UseSetting("RefreshToken:Lifetime", "2.00:00:00");
+            b.ConfigureTestServices(s => s.AddSingleton(clock));
+        });
+        var client = app.CreateClient();
+
+        // Act
+        var response = await client.PostAsync("/api/auth/login",
+            Helpers.Json(new { email = "test@quotes.dev", password = "Passw0rd!" }));
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        JsonDocument.Parse(await response.Content.ReadAsStringAsync())
+            .RootElement.GetProperty("refreshExpiresInDays").GetInt32().Should().Be(2);
+
+        using var scope = app.Services.CreateScope();
+        var stored = await scope.ServiceProvider.GetRequiredService<AppDbContext>()
+            .RefreshTokens.AsNoTracking().SingleAsync();
+        stored.ExpiresAt.Should().Be(now + TimeSpan.FromDays(2));
     }
 
     private static async Task<(string AccessToken, int ExpiresIn, string RefreshToken)> ReadTokenResponse(

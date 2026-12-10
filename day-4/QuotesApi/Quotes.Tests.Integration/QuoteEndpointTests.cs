@@ -155,13 +155,13 @@ public class QuoteEndpointTests(IntegrationFactory factory)
             .GetRequiredService<Microsoft.Extensions.Options.IOptions<QuotesApi.Services.JwtOptions>>().Value;
         var clock = scope.ServiceProvider.GetRequiredService<QuotesApi.Services.IClock>();
         var key = new Microsoft.IdentityModel.Tokens.SymmetricSecurityKey(
-            System.Text.Encoding.UTF8.GetBytes(opts.Key));
+            System.Text.Encoding.UTF8.GetBytes(opts.SigningKey));
 
         return new Microsoft.IdentityModel.JsonWebTokens.JsonWebTokenHandler()
             .CreateToken(new Microsoft.IdentityModel.Tokens.SecurityTokenDescriptor
             {
-                Issuer    = "quotes-api",
-                Audience  = "quotes-client",
+                Issuer    = opts.Issuer,
+                Audience  = opts.Audience,
                 Subject   = new System.Security.Claims.ClaimsIdentity(
                     [new System.Security.Claims.Claim("sub", "1")]),
                 IssuedAt  = clock.UtcNow.UtcDateTime,

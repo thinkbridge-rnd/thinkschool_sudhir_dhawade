@@ -35,13 +35,13 @@ public class AuthorizationPolicyTests(CustomWebApplicationFactory factory)
         var opts = scope.ServiceProvider.GetRequiredService<IOptions<JwtOptions>>().Value;
         var clock = scope.ServiceProvider.GetRequiredService<IClock>();
         var key = new Microsoft.IdentityModel.Tokens.SymmetricSecurityKey(
-                      Encoding.UTF8.GetBytes(opts.Key));
+                      Encoding.UTF8.GetBytes(opts.SigningKey));
 
         return new Microsoft.IdentityModel.JsonWebTokens.JsonWebTokenHandler()
             .CreateToken(new Microsoft.IdentityModel.Tokens.SecurityTokenDescriptor
             {
-                Issuer = "quotes-api",
-                Audience = "quotes-client",
+                Issuer = opts.Issuer,
+                Audience = opts.Audience,
                 Subject = new System.Security.Claims.ClaimsIdentity(
                     [new System.Security.Claims.Claim("sub", "1")]),
                 IssuedAt = clock.UtcNow.UtcDateTime,
@@ -113,14 +113,14 @@ public class AuthorizationPolicyTests(CustomWebApplicationFactory factory)
 
         var opts = factory.Services.GetRequiredService<IOptions<JwtOptions>>().Value;
         var key = new Microsoft.IdentityModel.Tokens.SymmetricSecurityKey(
-                      Encoding.UTF8.GetBytes(opts.Key));
+                      Encoding.UTF8.GetBytes(opts.SigningKey));
 
         // Token expired 10 minutes ago
         var expiredToken = new Microsoft.IdentityModel.JsonWebTokens.JsonWebTokenHandler()
             .CreateToken(new Microsoft.IdentityModel.Tokens.SecurityTokenDescriptor
             {
-                Issuer = "quotes-api",
-                Audience = "quotes-client",
+                Issuer = opts.Issuer,
+                Audience = opts.Audience,
                 Subject = new System.Security.Claims.ClaimsIdentity([
                     new System.Security.Claims.Claim("sub", "1"),
                     new System.Security.Claims.Claim("scope", "quotes.write")
@@ -194,12 +194,12 @@ public class AuthorizationPolicyTests(CustomWebApplicationFactory factory)
         var opts = factory.Services.GetRequiredService<IOptions<JwtOptions>>().Value;
         var clock = factory.Services.GetRequiredService<IClock>();
         var key = new Microsoft.IdentityModel.Tokens.SymmetricSecurityKey(
-                      Encoding.UTF8.GetBytes(opts.Key));
+                      Encoding.UTF8.GetBytes(opts.SigningKey));
         var otherToken = new Microsoft.IdentityModel.JsonWebTokens.JsonWebTokenHandler()
             .CreateToken(new Microsoft.IdentityModel.Tokens.SecurityTokenDescriptor
             {
-                Issuer = "quotes-api",
-                Audience = "quotes-client",
+                Issuer = opts.Issuer,
+                Audience = opts.Audience,
                 Subject = new System.Security.Claims.ClaimsIdentity([
                     new System.Security.Claims.Claim("sub", "99"),
                     new System.Security.Claims.Claim("scope", "quotes.write")

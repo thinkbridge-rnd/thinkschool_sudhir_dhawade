@@ -12,7 +12,7 @@ public record TokenResponse(
     string AccessToken,
     int ExpiresIn,
     string RefreshToken,
-    int RefreshExpiresInDays = 7);
+    int RefreshExpiresInDays);
 
 public static class AuthEndpointExtensions
 {
@@ -21,7 +21,7 @@ public static class AuthEndpointExtensions
         var group = app.MapGroup("/api/auth");
 
         // POST /api/auth/login
-        // Returns access token (short-lived) + refresh token (7 days, single-use).
+        // Returns access token (short-lived) + refresh token (RefreshToken:Lifetime, single-use).
         group.MapPost("/login", async (
             LoginRequest? request,
             AppDbContext db,
@@ -51,7 +51,8 @@ public static class AuthEndpointExtensions
             return Results.Ok(new TokenResponse(
                 accessToken,
                 ExpiresIn: jwt.ExpiresInSeconds,
-                RefreshToken: rawRefresh));
+                RefreshToken: rawRefresh,
+                RefreshExpiresInDays: (int)tokenSvc.Lifetime.TotalDays));
         });
 
         // POST /api/auth/refresh
@@ -81,7 +82,8 @@ public static class AuthEndpointExtensions
             return Results.Ok(new TokenResponse(
                 accessToken,
                 ExpiresIn: jwt.ExpiresInSeconds,
-                RefreshToken: rawRefresh));
+                RefreshToken: rawRefresh,
+                RefreshExpiresInDays: (int)tokenSvc.Lifetime.TotalDays));
         });
 
         // POST /api/auth/logout

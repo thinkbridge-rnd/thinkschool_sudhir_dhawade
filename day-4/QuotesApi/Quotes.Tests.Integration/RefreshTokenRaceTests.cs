@@ -4,7 +4,6 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using NSubstitute;
 using QuotesApi.Data;
 using QuotesApi.Services;
@@ -34,9 +33,9 @@ public sealed class RefreshTokenRaceTests : IDisposable
 
         var clock = Substitute.For<IClock>();
         clock.UtcNow.Returns(new DateTimeOffset(2026, 12, 10, 9, 0, 0, TimeSpan.Zero));
-        var jwt = new JwtFactory(
-            Options.Create(new JwtOptions { Key = "race-test-key-must-be-at-least-32-chars!" }), clock);
-        var service = new RefreshTokenService(db, jwt, clock, NullLogger<RefreshTokenService>.Instance);
+        var jwt = new JwtFactory(TestOptions.Jwt(), clock);
+        var service = new RefreshTokenService(
+            db, jwt, clock, TestOptions.Refresh(), NullLogger<RefreshTokenService>.Instance);
 
         var family = Guid.NewGuid();
         var (_, raw) = await service.IssueAsync(userId: 7, family, CancellationToken.None);

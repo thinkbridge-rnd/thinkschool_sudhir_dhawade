@@ -44,6 +44,10 @@ public sealed class SqlServerFactory : WebApplicationFactory<Program>, IAsyncLif
         builder.UseSetting("KeyVault:Uri", "");
         builder.UseSetting("AzureMonitor:ConnectionString", "");
 
+        // Jwt:SigningKey is a secret (user-secrets locally, Key Vault in prod). Set a
+        // test-only key here so tests/CI never depend on either.
+        builder.UseSetting("Jwt:SigningKey", "test-signing-key-at-least-32-characters!!");
+
         builder.ConfigureServices(services =>
         {
             // EF Core 8+ registers both DbContextOptions<T> and IDbContextOptionsConfiguration<T>.

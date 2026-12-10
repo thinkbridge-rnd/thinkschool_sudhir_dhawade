@@ -5,7 +5,10 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using System.Text;
+using Microsoft.IdentityModel.Tokens;
 using QuotesApi.Authorization;
+using QuotesApi.Services;
 
 namespace Quotes.Tests.Integration;
 
@@ -51,6 +54,31 @@ public class AuthSchemeWiringTests(IntegrationFactory factory)
         options.TokenValidationParameters.ValidIssuer.Should().Be(expectedIssuer);
         options.TokenValidationParameters.ValidAudience.Should().Be(audience).And.NotBeNullOrEmpty();
         options.TokenValidationParameters.ClockSkew.Should().Be(TimeSpan.Zero);
+        options.MapInboundClaims.Should().BeFalse();
+    }
+
+    // The SelfIssued validator must use exactly what JwtFactory signs with (JwtOptions).
+    // JwtBearerOptions are NAMED options (one per scheme). IOptions<T> only returns the
+    // unnamed default instance, so reading a scheme's options needs IOptionsMonitor<T>.Get(name).
+    [Fact]
+    public void SelfIssuedScheme_Configured_UsesIssuerAudienceAndKeyFromJwtOptions()
+    {
+        // Arrange
+        var jwt = factory.Services.GetRequiredService<IOptions<JwtOptions>>().Value;
+
+        // Act
+        var options = factory.Services
+            .GetRequiredService<IOptionsMonitor<JwtBearerOptions>>()
+            .Get(AuthSchemeSelector.SelfIssued);
+
+        // Assert
+        var tvp = options.TokenValidationParameters;
+        tvp.ValidIssuer.Should().Be(jwt.Issuer).And.Be("quotes-api");
+        tvp.ValidAudience.Should().Be(jwt.Audience).And.Be("quotes-client");
+        tvp.IssuerSigningKey.Should().BeOfType<SymmetricSecurityKey>()
+            .Which.Key.Should().Equal(Encoding.UTF8.GetBytes(jwt.SigningKey));
+        tvp.ValidAlgorithms.Should().Equal(SecurityAlgorithms.HmacSha256);
+        tvp.ClockSkew.Should().Be(TimeSpan.Zero);
         options.MapInboundClaims.Should().BeFalse();
     }
 }
