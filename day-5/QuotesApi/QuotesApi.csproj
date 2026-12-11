@@ -7,6 +7,12 @@
     <UserSecretsId>464d857b-3fb3-4898-9083-880871483847</UserSecretsId>
   </PropertyGroup>
 
+  <PropertyGroup>
+    <ContainerRepository>quotes-api</ContainerRepository>
+    <ContainerImageTag>0.1.0</ContainerImageTag>
+    <ContainerBaseImage>mcr.microsoft.com/dotnet/aspnet:10.0-alpine-extra</ContainerBaseImage>
+  </PropertyGroup>
+
   <ItemGroup>
     <Compile Remove="Tests.Domain/**/*.cs" />
     <Content Remove="Tests.Domain/**" />
