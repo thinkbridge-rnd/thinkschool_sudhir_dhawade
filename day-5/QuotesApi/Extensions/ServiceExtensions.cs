@@ -22,9 +22,17 @@ public static class ServiceExtensions
         this IServiceCollection services,
         IConfiguration configuration)
     {
+        // ConnectionStrings:DefaultConnection is a secret: user-secrets locally, Key Vault
+        // secret "ConnectionStrings--DefaultConnection" in production. Fail fast if missing.
+        var connectionString = configuration.GetConnectionString("DefaultConnection");
+        if (string.IsNullOrWhiteSpace(connectionString))
+            throw new InvalidOperationException(
+                "ConnectionStrings:DefaultConnection is not configured. Set it with " +
+                "'dotnet user-secrets set \"ConnectionStrings:DefaultConnection\" \"<conn>\"' locally, " +
+                "or Key Vault secret 'ConnectionStrings--DefaultConnection' in production.");
+
         services.AddDbContext<AppDbContext>(options =>
-            options.UseSqlite(
-                configuration.GetConnectionString("DefaultConnection")));
+            options.UseSqlServer(connectionString, o => o.EnableRetryOnFailure()));
 
         services.AddSingleton<IClock, SystemClock>();
 
@@ -103,7 +111,12 @@ public static class ServiceExtensions
 
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-        await db.Database.MigrateAsync();
+        // Test factories swap in in-memory SQLite, but the migrations are SQL Server-specific,
+        // so SQLite builds the schema straight from the model instead.
+        if (db.Database.IsSqlite())
+            await db.Database.EnsureCreatedAsync();
+        else
+            await db.Database.MigrateAsync();
 
         // Seed two development users for testing ownership policies.
         if (!db.Users.Any())

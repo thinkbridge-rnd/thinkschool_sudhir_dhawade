@@ -48,6 +48,10 @@ public sealed class SqlServerFactory : WebApplicationFactory<Program>, IAsyncLif
         // test-only key here so tests/CI never depend on either.
         builder.UseSetting("Jwt:SigningKey", "test-signing-key-at-least-32-characters!!");
 
+        // The app fails fast without a connection string. This dummy only gets past that
+        // check; the real database provider is replaced in ConfigureServices below.
+        builder.UseSetting("ConnectionStrings:DefaultConnection", "Server=dummy;Database=dummy");
+
         builder.ConfigureServices(services =>
         {
             // EF Core 8+ registers both DbContextOptions<T> and IDbContextOptionsConfiguration<T>.
