@@ -83,6 +83,14 @@ public static class ServiceExtensions
                 };
             });
 
+        // Entra metadata/JWKS downloads go through the resilient named client
+        // (timeout + retry + circuit breaker). Only the Entra scheme: the self-issued
+        // scheme validates with a local symmetric key and makes no HTTP calls.
+        services.AddEntraMetadataHttpClient();
+        services.AddOptions<JwtBearerOptions>(EntraScheme)
+            .Configure<IHttpClientFactory>((o, f) =>
+                o.Backchannel = f.CreateClient(ResilienceExtensions.EntraMetadataClient));
+
         // Policy 1 — claim-based: token must carry scope = quotes.write
         // Policy 2 — custom requirement: user can only delete their own quote
         services.AddAuthorization(options =>
