@@ -1,3 +1,4 @@
 - Never write or run git commit. I write every commit message myself (3 sentences: what, why, what could break).
 - After making changes, show me `git diff --stat` and explain each changed file in one line so I can review it.
 - Jwt:AccessTokenLifetime = 00:15:00 (appsettings.json). Jwt:SigningKey is never committed: user-secrets locally, Key Vault secret "Jwt--SigningKey" in production, builder.UseSetting in test factories.
+- ConnectionStrings:DefaultConnection (SQL Server) is never committed either: user-secrets locally, Key Vault secret "ConnectionStrings--DefaultConnection" in production. The app throws at startup if it is missing.

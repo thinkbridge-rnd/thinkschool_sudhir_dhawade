@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using QuotesApi.Data;
 
@@ -36,12 +37,25 @@ public sealed class CustomWebApplicationFactory : WebApplicationFactory<Program>
         // test-only key here so tests/CI never depend on either.
         builder.UseSetting("Jwt:SigningKey", "test-signing-key-at-least-32-characters!!");
 
+        // The app fails fast without a connection string. This dummy only gets past that
+        // check; the real database provider is replaced in ConfigureServices below.
+        builder.UseSetting("ConnectionStrings:DefaultConnection", "Server=dummy;Database=dummy");
+
         builder.ConfigureServices(services =>
         {
-            var descriptor = services.SingleOrDefault(
-                d => d.ServiceType == typeof(DbContextOptions<AppDbContext>));
-            if (descriptor is not null)
-                services.Remove(descriptor);
+            // EF Core 8+ registers both DbContextOptions<T> and IDbContextOptionsConfiguration<T>.
+            // Removing only the options object leaves the app's SQL Server config delegate behind,
+            // which causes "two providers registered" at runtime. Remove both.
+            var toRemove = services
+                .Where(d =>
+                    d.ServiceType == typeof(DbContextOptions<AppDbContext>) ||
+                    (d.ServiceType.IsGenericType &&
+                     d.ServiceType.GetGenericTypeDefinition() == typeof(IDbContextOptionsConfiguration<>) &&
+                     d.ServiceType.GenericTypeArguments[0] == typeof(AppDbContext)))
+                .ToList();
+
+            foreach (var d in toRemove)
+                services.Remove(d);
 
             services.AddDbContext<AppDbContext>(options =>
                 options.UseSqlite(cs));
