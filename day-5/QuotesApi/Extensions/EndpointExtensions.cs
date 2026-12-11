@@ -83,6 +83,8 @@ public static class EndpointExtensions
             IQuoteRepository repo,
             CancellationToken ct) =>
         {
+            Thread.Sleep(1500); // Deliberately slow for Day 5 Task 01 — removed in next commit
+
             var quote = await repo.GetByIdAsync(id, ct);
 
             return quote is null
