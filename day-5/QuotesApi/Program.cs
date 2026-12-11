@@ -73,6 +73,9 @@ var otel = builder.Services.AddOpenTelemetry()
 if (!string.IsNullOrWhiteSpace(builder.Configuration["AzureMonitor:ConnectionString"]))
     otel.UseAzureMonitor();
 
+// Liveness probe for container orchestrators: GET /health -> 200 "Healthy".
+builder.Services.AddHealthChecks();
+
 builder.Services.AddProblemDetails();
 
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
@@ -113,6 +116,9 @@ app.UseAuthentication();  // who are you?
 app.UseAuthorization();   // are you allowed?
 
 await app.Services.ApplyDatabaseMigrationsAsync();
+
+// Anonymous on purpose: probes carry no token. Mapped first, before the API endpoints.
+app.MapHealthChecks("/health");
 
 app.MapAuthEndpoints();
 app.MapQuoteEndpoints();
