@@ -1,0 +1,31 @@
+USE THINKSCHOOL_SQL;
+
+-- Enable deadlock trace
+DBCC TRACEON (1222, -1);
+
+-- Check deadlock trace status
+DBCC TRACESTATUS (1222);
+
+-- Check current transaction count
+SELECT @@TRANCOUNT;
+---------------------------------------------------------
+
+--REPRODUCE DEADLOCK SCENARIO
+
+
+--STEP 1: LOCK ID=1 (SUDHIR)
+BEGIN TRAN;
+UPDATE ACCOUNTS SET BALANCE = BALANCE - 100 WHERE ID = 1;
+
+--STEP 3: TRY TO LOCK ID=2 (ASHA)
+UPDATE ACCOUNTS SET BALANCE = BALANCE - 100 WHERE ID = 2;
+
+----------------------------------------------------------------
+
+
+-- FIX THE DEADLOCK BY SAME ORDER OF LOCKING : ID=1 THEN ID=2
+BEGIN TRAN;
+UPDATE ACCOUNTS SET BALANCE = BALANCE - 100 WHERE ID = 1;
+
+UPDATE ACCOUNTS SET BALANCE = BALANCE - 100 WHERE ID = 2;
+COMMIT;
