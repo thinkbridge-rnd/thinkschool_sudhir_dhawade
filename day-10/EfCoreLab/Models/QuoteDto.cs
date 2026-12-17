@@ -1,0 +1,1 @@
+public record QuoteDto(int Id, string Author);
