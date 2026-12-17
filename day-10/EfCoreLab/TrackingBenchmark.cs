@@ -20,3 +20,7 @@ public class TrackingBenchmarks
         return list.Count;
     }
 }
+// | Method          | Mean     | Ratio | Allocated | Alloc Ratio |
+// |---------------- |---------:|------:|----------:|------------:|
+// | WithTracking    | 36.03 ms |  1.00 |  12.23 MB |        1.00 |
+// | WithoutTracking | 24.15 ms |  0.67 |    6.7 MB |        0.55 |
