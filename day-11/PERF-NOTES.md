@@ -33,3 +33,30 @@ Once per request:
 2. Missing index: Author is nvarchar(max), which can't be an index key, So every per-author query scans all 20k rows to return 400 quotes.
 
 
+# Day 11 Task 2: Drop p99 by 10x
+
+## Changes
+1. Endpoint: one GroupBy + Count projection instead of one query per author (no Include needed, Author is a string column).
+2. Model: Author changed from nvarchar(max) to nvarchar(200) (migration AddAuthorIndex).
+3. Index: IX_Quotes_IsDeleted_Author on (IsDeleted, Author).
+
+## Results (same command, plain dotnet run, 5 connections, 60 s)
+| | Baseline | N+1 fix only | N+1 fix + index |
+|---|---|---|---|
+| p50 | 1.39 s | 48.02 ms | 8.90 ms |
+| p99 | 2.08 s | 142.06 ms | 18.64 ms |
+| Requests | 214 | 5,162 | 31,194 |
+Total p99 improvement: about 111x (target 10x).
+
+## SQL after
+    SELECT [q].[Author] AS [author], COUNT(*) AS [count]
+    FROM [Quotes] AS [q]
+    WHERE [q].[IsDeleted] = CAST(0 AS bit)
+    GROUP BY [q].[Author]
+
+## Plans
+- Before: Clustered Index Scan, 344 logical reads per query, 51 queries per request.
+- After (after-plan-group-by.png): Index Seek on IX_Quotes_IsDeleted_Author -> Stream Aggregate,
+  108 logical reads, 1 query per request.
+- The seek reads all 20K index entries (every row has IsDeleted = 0). The gain comes from a narrow,
+  already-sorted index, so a Stream Aggregate replaces the Hash Match.

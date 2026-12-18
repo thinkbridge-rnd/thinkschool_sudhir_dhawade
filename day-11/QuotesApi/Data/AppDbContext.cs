@@ -33,6 +33,18 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         // Query filters are not part of the database schema, so no migration is needed.
         modelBuilder.Entity<Quote>().HasQueryFilter(q => !q.IsDeleted);
 
+        
+        // Author was nvarchar(max), which SQL Server cannot index. 200 matches the
+        // length rule in Quote.Create.
+        modelBuilder.Entity<Quote>(quote =>
+        {
+            quote.Property(q => q.Author).HasMaxLength(200);
+
+            // Key order matters: IsDeleted first because every query filters IsDeleted = 0
+            // (the soft-delete filter), then Author for the GROUP BY and Author = @author.
+            quote.HasIndex(q => new { q.IsDeleted, q.Author });
+        });
+
         modelBuilder.Entity<Collection>(collection =>
         {
             collection.HasKey(c => c.Id);
