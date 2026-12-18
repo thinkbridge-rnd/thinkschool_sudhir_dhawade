@@ -189,6 +189,10 @@ app.MapAuthEndpoints();        // /api/auth/login, /refresh, /logout
 app.MapQuoteEndpoints();       // /api/quotes
 app.MapCollectionEndpoints();  // /api/collections
 
+if (app.Environment.IsDevelopment())
+    app.MapPerfEndpoints();
+
+
 // Starts the web server and blocks until the app shuts down.
 app.Run();
 
