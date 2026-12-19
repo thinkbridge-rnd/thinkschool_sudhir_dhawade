@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using QuotesApi.Data;
+using QuotesApi.Features.Quotes;
+using MediatR;
 
 namespace QuotesApi.Extensions;
 
@@ -16,6 +18,13 @@ public static class PerfEndpointExtensions
                 .ToListAsync(ct);
             return Results.Ok(result);
         });
+
+                // Day 12 comparison: the same list page (page 1, 20 items) through EF and through Dapper.
+        app.MapGet("/perf/quotes-ef", async (ISender sender, CancellationToken ct) =>
+            Results.Ok(await sender.Send(new GetQuotesQuery(1, 20), ct)));
+
+        app.MapGet("/perf/quotes-dapper", async (AppDbContext db, CancellationToken ct) =>
+            Results.Ok(await new GetQuotesDapper(db).HandleAsync(1, 20, ct)));
 
         return app;
     }
