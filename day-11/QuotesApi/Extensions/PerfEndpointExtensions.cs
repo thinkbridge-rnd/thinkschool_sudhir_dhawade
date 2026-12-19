@@ -3,7 +3,7 @@ using QuotesApi.Data;
 
 namespace QuotesApi.Extensions;
 
-// Development only. Deliberately slow endpoints for the profiling exercise.
+// Development only. Day 11 profiling endpoint: was N+1, now one GROUP BY (see PERF-NOTES.md).
 public static class PerfEndpointExtensions
 {
     public static WebApplication MapPerfEndpoints(this WebApplication app)

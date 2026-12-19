@@ -8,12 +8,8 @@ using QuotesApi.Repositories;
 
 namespace Quotes.Tests.Integration;
 
-// What happens when a user gives up on a slow request (closes the tab, presses cancel)?
-// ASP.NET Core cancels the request's CancellationToken and the running code throws
-// OperationCanceledException. Without special handling, the global exception handler would
-// log it as an error and record a 500, so dashboards and alerts would blame the server for
-// something the client did. Program.cs catches this case, logs a WARNING
-// "Client disconnected" and sets the non-standard status 499 ("client closed request").
+// Program.cs turns a client disconnect into a warning + 499, so dashboards don't blame the
+// server with a 500 for something the client did.
 public class ClientDisconnectTests
 {
     // Simulate a client that disconnects while the server is busy in the database, and check
@@ -21,8 +17,7 @@ public class ClientDisconnectTests
     [Fact]
     public async Task GetQuotes_ClientAbortsRequest_Returns499AndLogsClientDisconnected()
     {
-        // Arrange: repository blocks until the request's CancellationToken fires.
-        // `entered` lets the test know the server has really reached the repository.
+        // The repository blocks until the request's token fires; `entered` says the server got there.
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var repo = new StubQuoteRepository(async ct =>
         {
@@ -57,7 +52,6 @@ public class ClientDisconnectTests
         await FluentActions.Awaiting(() => request).Should().ThrowAsync<OperationCanceledException>();
         var finalStatus = await recorder.Status.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
-        // Assert
         finalStatus.Should().Be(499);
         logs.Entries.Should().Contain(e =>
             e.Level == LogLevel.Warning && e.Message.Contains("Client disconnected"));

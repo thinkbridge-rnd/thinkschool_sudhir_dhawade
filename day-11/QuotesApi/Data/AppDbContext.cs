@@ -3,12 +3,6 @@ using QuotesApi.Models;
 
 namespace QuotesApi.Data;
 
-// The EF Core "database context": the app's gateway to the database.
-// Each DbSet below is one table. You write LINQ (db.Quotes.Where(...)) and EF Core turns
-// it into SQL. One instance is created per HTTP request (scoped).
-//
-// The table layout is also kept in the Migrations/ folder. After changing a model or this
-// file, create a new migration (dotnet ef migrations add <Name>) so the database follows.
 public class AppDbContext(DbContextOptions<AppDbContext> options)
     : DbContext(options)
 {
@@ -20,28 +14,19 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
-    // Extra mapping rules that EF Core can't guess from the classes alone.
-    // User and RefreshToken use EF's defaults (e.g. a property named Id = primary key).
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        // Soft delete: DELETE /api/quotes/{id} only sets IsDeleted = true. This "global query
-        // filter" makes EF add "WHERE IsDeleted = 0" to EVERY query on Quotes, so a deleted
-        // quote is hidden everywhere (list, count, get by id, ownership check, adding it to
-        // a collection) without each query having to remember it.
-        // The row stays in the table. To see deleted quotes on purpose (e.g. an admin
-        // "restore" feature) use db.Quotes.IgnoreQueryFilters().
-        // Query filters are not part of the database schema, so no migration is needed.
+        // Soft delete: adds WHERE IsDeleted = 0 to every Quotes query.
+        // Use IgnoreQueryFilters() to see deleted rows.
         modelBuilder.Entity<Quote>().HasQueryFilter(q => !q.IsDeleted);
 
         
-        // Author was nvarchar(max), which SQL Server cannot index. 200 matches the
-        // length rule in Quote.Create.
+        // nvarchar(max) can't be an index key; 200 matches the rule in Quote.Create.
         modelBuilder.Entity<Quote>(quote =>
         {
             quote.Property(q => q.Author).HasMaxLength(200);
 
-            // Key order matters: IsDeleted first because every query filters IsDeleted = 0
-            // (the soft-delete filter), then Author for the GROUP BY and Author = @author.
+            // IsDeleted first (every query filters on it), then Author for GROUP BY / lookups.
             quote.HasIndex(q => new { q.IsDeleted, q.Author });
         });
 
@@ -58,30 +43,22 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
                 .HasMaxLength(100)
                 .IsRequired();
 
-            // Index: collections are always looked up by owner, so make that fast.
             collection.HasIndex(c => c.OwnerId);
 
-            // CollectionItem is a "value object" (no id of its own; it only exists inside a
-            // collection). EF Core stores it as an "owned" type in its own table,
-            // CollectionItems, with a CollectionId column pointing back to the collection.
-            // Owned items are always loaded and saved together with their collection.
             collection.OwnsMany(c => c.Items, items =>
             {
                 items.ToTable("CollectionItems");
                 items.WithOwner().HasForeignKey("CollectionId");
 
-                // Primary key = (CollectionId, QuoteId). Besides identifying a row, it makes
-                // the database itself refuse the same quote twice in one collection.
+                // The composite key also stops the same quote being added twice.
                 items.HasKey("CollectionId", nameof(CollectionItem.QuoteId));
 
-                // QuoteId is a reference to an existing quote, not a new number the
-                // database should generate.
+                // QuoteId references an existing quote; the database must not generate it.
                 items.Property(i => i.QuoteId).ValueGeneratedNever();
                 items.Property(i => i.AddedAt).IsRequired();
             });
 
-            // Collection.Items is read-only from outside. EF must load and save the items
-            // through the private _items list instead.
+            // Items is read-only, so EF uses the private _items field.
             collection.Navigation(c => c.Items)
                 .UsePropertyAccessMode(PropertyAccessMode.Field)
                 .HasField("_items");

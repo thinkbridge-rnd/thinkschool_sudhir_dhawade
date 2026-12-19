@@ -7,21 +7,14 @@ using QuotesApi.Services;
 
 namespace Quotes.Tests.Integration;
 
-// Small shared helpers for tests that use IntegrationFactory (the SQLite test host):
-// build a JSON request body, and log a test client in with a valid access token.
 internal static class Helpers
 {
-    // Turns any object (usually an anonymous object like new { email, password })
-    // into a JSON request body with Content-Type: application/json.
     internal static StringContent Json(object payload) =>
         new(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
 
-    // Creates a valid access token for userId using the app's own JwtFactory, the same
-    // code the login endpoint uses. This lets a test call protected endpoints without
-    // going through POST /api/auth/login first.
+    // Uses the app's own JwtFactory (like login does), so tests can skip POST /api/auth/login.
     internal static string MintToken(IntegrationFactory factory, int userId = 1)
     {
-        // JwtFactory is registered in DI, so resolve it from a scope of the test host.
         using var scope = factory.Services.CreateScope();
         return scope.ServiceProvider
             .GetRequiredService<JwtFactory>()

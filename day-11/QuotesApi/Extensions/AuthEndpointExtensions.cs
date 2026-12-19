@@ -4,42 +4,22 @@ using QuotesApi.Services;
 
 namespace QuotesApi.Extensions;
 
-// ---- Request / response shapes (JSON bodies) of the auth endpoints ----------------
 public record LoginRequest(string Email, string Password);
 public record RefreshRequest(string RefreshToken);
 public record LogoutRequest(string RefreshToken);
 
-// Returned by /login and /refresh.
-//   AccessToken          - short-lived JWT (15 minutes). Send it on every API call as
-//                          "Authorization: Bearer <token>".
-//   ExpiresIn            - access token lifetime in seconds.
-//   RefreshToken         - long-lived random string (7 days). Used ONLY with /refresh to get
-//                          a new pair when the access token expires, so the user doesn't
-//                          have to log in again. Each refresh token works exactly once.
-//   RefreshExpiresInDays - refresh token lifetime in days.
 public record TokenResponse(
     string AccessToken,
     int ExpiresIn,
     string RefreshToken,
     int RefreshExpiresInDays);
 
-// Endpoints for logging in and managing a login session:
-//   POST /api/auth/login   - email + password -> access token + refresh token
-//   POST /api/auth/refresh - refresh token -> NEW access token + NEW refresh token
-//   POST /api/auth/logout  - refresh token -> revoked (can't be used any more)
-//
-// Why two tokens? A short-lived access token limits the damage if it is stolen (it stops
-// working within 15 minutes). The refresh token keeps the user logged in for days without
-// asking for the password again. All refresh-token logic lives in RefreshTokenService.
 public static class AuthEndpointExtensions
 {
     public static WebApplication MapAuthEndpoints(this WebApplication app)
     {
-        // All routes below start with /api/auth.
         var group = app.MapGroup("/api/auth");
 
-        // POST /api/auth/login
-        // Checks email + password and starts a new login session.
         group.MapPost("/login", async (
             LoginRequest? request,
             AppDbContext db,
@@ -47,7 +27,6 @@ public static class AuthEndpointExtensions
             JwtFactory jwt,
             CancellationToken ct) =>
         {
-            // 400 if the body is missing or a field is empty.
             if (request is null || string.IsNullOrWhiteSpace(request.Email)
                                 || string.IsNullOrWhiteSpace(request.Password))
                 return Results.ValidationProblem(new Dictionary<string, string[]>
@@ -58,16 +37,11 @@ public static class AuthEndpointExtensions
             var user = await db.Users
                 .SingleOrDefaultAsync(u => u.Email == request.Email, ct);
 
-            // BCrypt.Verify hashes the typed password the same way and compares it with the
-            // stored hash; the real password is never stored.
-            // The same 401 is returned for "no such user" and "wrong password". Different
-            // answers would let an attacker find out which email addresses have accounts.
+            // Same 401 for unknown email and wrong password, so accounts can't be enumerated.
             if (user is null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
                 return Results.Unauthorized();
 
-            // Each login starts a new token "family". Every refresh token later created from
-            // this login shares the family id, so if one of them is ever stolen and reused,
-            // the whole family (this login session) can be shut down at once.
+            // A new family per login, so a reused (stolen) token ends only this session.
             var family = Guid.NewGuid();
             var (accessToken, rawRefresh) =
                 await tokenSvc.IssueAsync(user.Id, family, ct);
@@ -79,11 +53,6 @@ public static class AuthEndpointExtensions
                 RefreshExpiresInDays: (int)tokenSvc.Lifetime.TotalDays));
         });
 
-        // POST /api/auth/refresh
-        // "Rotation": the client sends its refresh token; the server marks it as used and
-        // returns a brand-new access token AND a brand-new refresh token.
-        // If an already-used refresh token is sent again, someone may have stolen it, so the
-        // whole family is revoked and the user must log in again ("reuse detection").
         group.MapPost("/refresh", async (
             RefreshRequest? request,
             RefreshTokenService tokenSvc,
@@ -96,8 +65,6 @@ public static class AuthEndpointExtensions
                     ["refreshToken"] = ["Refresh token is required."]
                 });
 
-            // null means the token was unknown, expired, revoked, already used, or lost a race
-            // with another request using the same token.
             var result = await tokenSvc.RotateAsync(request.RefreshToken, ct);
 
             // One generic 401 for every failure reason, so an attacker learns nothing.
@@ -115,11 +82,8 @@ public static class AuthEndpointExtensions
                 RefreshExpiresInDays: (int)tokenSvc.Lifetime.TotalDays));
         });
 
-        // POST /api/auth/logout
-        // Revokes the given refresh token so it can never be used again.
-        // Always answers 204, even for an unknown token, so it reveals nothing.
-        // Note: an access token already handed out stays valid until it expires (max 15 min),
-        // because access tokens are checked without a database lookup.
+        // Always 204, even for an unknown token, so it reveals nothing. Access tokens already
+        // issued stay valid until they expire (they are checked without a database lookup).
         group.MapPost("/logout", async (
             LogoutRequest? request,
             RefreshTokenService tokenSvc,

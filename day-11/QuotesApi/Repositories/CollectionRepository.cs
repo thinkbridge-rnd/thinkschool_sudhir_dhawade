@@ -4,15 +4,12 @@ using QuotesApi.Models;
 
 namespace QuotesApi.Repositories;
 
-// EF Core implementation of ICollectionRepository.
 public class CollectionRepository(
     AppDbContext db,
     ILogger<CollectionRepository> logger) : ICollectionRepository
 {
-    // Change-tracked on purpose (no AsNoTracking): the endpoint changes the collection
-    // (AddItem/RemoveItem), then calls UpdateAsync, and EF works out what to INSERT or DELETE.
-    // The items are "owned" by the collection, so EF loads them automatically with it.
-    // Matching on OwnerId too means a different owner simply gets null (-> 404).
+    // Tracked on purpose: endpoints change the collection and UpdateAsync saves the diff.
+    // Matching OwnerId too means another owner simply gets null (-> 404).
     public async Task<Collection?> GetByIdAsync(
         int id, string ownerId, CancellationToken ct)
     {
@@ -34,10 +31,7 @@ public class CollectionRepository(
 
     public async Task UpdateAsync(Collection collection, CancellationToken ct)
     {
-        // The collection is already tracked (loaded by GetByIdAsync), so saving is enough:
-        // EF compares it with the loaded version and writes only the differences.
-        // Note: there is no concurrency check. Two requests changing the same collection at
-        // the same time can both succeed (e.g. pushing it past 50 items).
+        // No concurrency check: two parallel updates can both succeed (e.g. past 50 items).
         await db.SaveChangesAsync(ct);
 
         logger.LogInformation(
@@ -45,7 +39,6 @@ public class CollectionRepository(
             collection.Id, collection.Items.Count);
     }
 
-    // Removes the collection; its items are removed with it. Not used by any endpoint today.
     public async Task<bool> DeleteAsync(int id, string ownerId, CancellationToken ct)
     {
         var collection = await GetByIdAsync(id, ownerId, ct);
@@ -61,7 +54,6 @@ public class CollectionRepository(
         return true;
     }
 
-    // Becomes one SQL EXISTS query over the CollectionItems table; no data is loaded.
     public async Task<bool> IsQuoteInUseAsync(int quoteId, CancellationToken ct)
     {
         return await db.Collections

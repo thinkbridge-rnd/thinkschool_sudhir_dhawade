@@ -11,20 +11,8 @@ using Xunit.Abstractions;
 
 namespace Quotes.Tests.Integration;
 
-// To validate Entra tokens, the app downloads Microsoft's signing keys from the Entra
-// "metadata" endpoint (.well-known/openid-configuration). If that download fails once
-// because of a short network blip or a 503, every Entra-authenticated request would fail.
-// So the app sends these calls through a named HttpClient with a resilience pipeline
-// (Extensions/ResilienceExtensions.cs): timeout 10s -> retry 3 times with backoff ->
-// circuit breaker.
-//
-// These tests never call Microsoft. An HttpMessageHandler stub (SequenceHandler below)
-// sits where the real network call would be and returns status codes the test chooses.
-//
-// Retry tests use a 10ms base delay (instead of the real 500ms) so they are fast and can
-// never hit the 10s timeout.
-// Every captured log line is echoed to the test output (visible with detailed logging).
-// ITestOutputHelper is xUnit's way to write text into a test's output.
+// A stub HttpMessageHandler (SequenceHandler) replaces the network, so nothing calls Microsoft.
+// Retry tests use a 10 ms base delay instead of 500 ms: fast, and never near the 10 s timeout.
 public class EntraMetadataResilienceTests(IntegrationFactory factory, ITestOutputHelper output)
     : IClassFixture<IntegrationFactory>
 {
@@ -38,16 +26,13 @@ public class EntraMetadataResilienceTests(IntegrationFactory factory, ITestOutpu
     [Fact]
     public async Task EntraMetadataClient_TwoTransient503sThen200_RetriesAndReturns200()
     {
-        // Arrange
         var handler = new SequenceHandler(
             HttpStatusCode.ServiceUnavailable, HttpStatusCode.ServiceUnavailable, HttpStatusCode.OK);
         var (client, logs) = BuildClient(handler);
 
-        // Act
         var response = await client.GetAsync(MetadataUrl);
         WriteLogs(logs);
 
-        // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         handler.Calls.Should().Be(3);
         logs.Entries.Where(e => e.Level == LogLevel.Warning &&
@@ -60,15 +45,14 @@ public class EntraMetadataResilienceTests(IntegrationFactory factory, ITestOutpu
     [Fact]
     public async Task EntraMetadataClient_Always503_ReturnsFailureAfterFourAttempts()
     {
-        // Arrange: the handler repeats its last status, so it always answers 503.
+        // The handler repeats its last status, so it always answers 503.
         var handler = new SequenceHandler(HttpStatusCode.ServiceUnavailable);
         var (client, logs) = BuildClient(handler);
 
-        // Act
         var response = await client.GetAsync(MetadataUrl);
         WriteLogs(logs);
 
-        // Assert: the last failure is returned to the caller, not swallowed.
+        // The last failure is returned to the caller, not swallowed.
         response.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
         handler.Calls.Should().Be(4);
     }
@@ -81,19 +65,19 @@ public class EntraMetadataResilienceTests(IntegrationFactory factory, ITestOutpu
     [Fact]
     public async Task EntraScheme_Configured_UsesEntraMetadataClientAsBackchannel()
     {
-        // Arrange: point the named client at the stub handler inside the real app.
+        // Point the named client at the stub handler inside the real app.
         var handler = new SequenceHandler(HttpStatusCode.OK);
         using var app = factory.WithWebHostBuilder(b => b.ConfigureServices(s =>
             s.AddHttpClient(ResilienceExtensions.EntraMetadataClient)
                 .ConfigurePrimaryHttpMessageHandler(() => handler)));
 
-        // Act: get the Entra scheme's options and send a request through its Backchannel.
+        // Send a request through the Entra scheme's Backchannel.
         var options = app.Services
             .GetRequiredService<IOptionsMonitor<JwtBearerOptions>>()
             .Get(AuthSchemeSelector.Entra);
         var response = await options.Backchannel.GetAsync(MetadataUrl);
 
-        // Assert: the stub saw exactly one call, so the Backchannel is the named client.
+        // The stub saw exactly one call, so the Backchannel is the named client.
         options.Backchannel.Should().NotBeNull();
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         handler.Calls.Should().Be(1);
@@ -104,12 +88,10 @@ public class EntraMetadataResilienceTests(IntegrationFactory factory, ITestOutpu
     [Fact]
     public void SelfIssuedScheme_Configured_DoesNotUseEntraMetadataClient()
     {
-        // Act
         var options = factory.Services
             .GetRequiredService<IOptionsMonitor<JwtBearerOptions>>()
             .Get(AuthSchemeSelector.SelfIssued);
 
-        // Assert: self-issued validates with a local key; Authority stays unset.
         options.Authority.Should().BeNull();
     }
 
@@ -136,9 +118,7 @@ public class EntraMetadataResilienceTests(IntegrationFactory factory, ITestOutpu
             output.WriteLine($"[{e.Level}] {e.Category}: {e.Message}");
     }
 
-    // HttpMessageHandler stub: the lowest layer of HttpClient, the part that would normally
-    // send bytes over the network. This one sends nothing and returns the given status codes
-    // in order; it repeats the last one once exhausted. Calls counts how often it was hit.
+    // Stands in for the network: returns the given status codes in order, then repeats the last.
     private sealed class SequenceHandler(params HttpStatusCode[] statuses) : HttpMessageHandler
     {
         private int _calls;
@@ -147,7 +127,6 @@ public class EntraMetadataResilienceTests(IntegrationFactory factory, ITestOutpu
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            // Interlocked: thread-safe +1, in case calls overlap.
             var i = Interlocked.Increment(ref _calls) - 1;
             var status = statuses[Math.Min(i, statuses.Length - 1)];
             return Task.FromResult(new HttpResponseMessage(status));

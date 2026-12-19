@@ -11,16 +11,9 @@ using QuotesApi.Services;
 
 namespace Quotes.Tests.Integration;
 
-// Proves RotateAsync emits the "rotate-refresh-token" span with the right tags.
-// Why it matters: in production, refresh problems (users suddenly logged out, token theft)
-// are investigated through these spans. Each span must say which user it was and what
-// happened (rotated / reuse detected / invalid). It must NEVER contain the token itself,
-// because traces are stored and read by many people.
-//
-// Service-level against real SQLite (ExecuteUpdate needs a relational provider);
-// a plain ActivityListener stands in for the OTel SDK, so no collector is involved.
-// In .NET a span is an "Activity". An ActivityListener is the built-in way to receive
-// Activities from an ActivitySource; this one collects every finished span in _stopped.
+// Spans must say which user and what happened, and must NEVER contain the token: traces are
+// read by many people. Real SQLite (ExecuteUpdate needs a relational provider); a plain
+// ActivityListener stands in for the OTel SDK, so no collector is involved.
 public sealed class RefreshTokenTracingTests : IDisposable
 {
     private readonly SqliteConnection _connection = new("DataSource=:memory:");
@@ -51,8 +44,6 @@ public sealed class RefreshTokenTracingTests : IDisposable
         _connection.Dispose();
     }
 
-    // Normal refresh: the span is tagged outcome "rotated" with the user id (7), and carries
-    // no token value (neither the old nor the new one).
     [Fact]
     public async Task RotateAsync_ValidToken_EmitsSpanTaggedRotatedWithUserId()
     {
@@ -69,9 +60,7 @@ public sealed class RefreshTokenTracingTests : IDisposable
         AssertOnlyNonSensitiveTags(span, raw, result!.Value.RawRefresh);
     }
 
-    // Possible theft: a token that was already used is sent again. The span must be tagged
-    // "reuse-detected" with the user id, so security alerts can find it.
-    // Arrange: issue a token and use it once. Act: use it a second time.
+    // Must be tagged "reuse-detected" with the user id, so security alerts can find it.
     [Fact]
     public async Task RotateAsync_ReplayedToken_EmitsSpanTaggedReuseDetected()
     {
@@ -134,7 +123,6 @@ public sealed class RefreshTokenTracingTests : IDisposable
     // test's own async flow, so spans created by RotateAsync become its children.)
     private static Activity StartRoot() => new Activity("test-root").Start();
 
-    // Exactly one rotate span must exist in this test's trace.
     private Activity SingleRotateSpan(Activity root) =>
         _stopped.Where(a => a.TraceId == root.TraceId)
             .Should().ContainSingle(a => a.OperationName == Telemetry.RotateRefreshTokenSpan)
@@ -151,8 +139,6 @@ public sealed class RefreshTokenTracingTests : IDisposable
                 value.Should().NotContain(secret);
     }
 
-    // Builds a RefreshTokenService by hand (no app host) on the test's SQLite database,
-    // with a fake clock fixed at Now unless the test passes its own.
     private async Task<RefreshTokenService> CreateServiceAsync(IClock? clock = null)
     {
         var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()

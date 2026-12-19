@@ -10,19 +10,9 @@ using QuotesApi.Services;
 
 namespace Quotes.Tests.Integration;
 
-// The real-world problem: a browser often has two tabs open, and both notice the access
-// token expired at the same moment. Both send the SAME refresh token at once. Only one
-// request may win and get new tokens; the other must lose cleanly:
-// - it gets nothing (no second token pair is issued from one refresh token), and
-// - it must NOT be treated as token theft ("reuse"), which would revoke the whole token
-//   family and log the user out of every tab.
-// RefreshTokenService.RotateAsync handles this with an atomic claim: an UPDATE that only
-// succeeds if the token is still unused.
-//
-// Service-level test against real SQLite (ExecuteUpdate needs a relational provider; EF's
-// in-memory provider cannot run it). No HTTP: the behaviour under test is the atomic claim
-// inside RotateAsync. "DataSource=:memory:" is a private in-memory SQLite database that
-// lives as long as _connection stays open.
+// Two tabs send the same refresh token at once: only one may win, and the loser must not be
+// treated as reuse (which would revoke the family and log the user out of every tab).
+// Real SQLite, because ExecuteUpdate needs a relational provider (EF in-memory can't run it).
 public sealed class RefreshTokenRaceTests : IDisposable
 {
     private readonly SqliteConnection _connection = new("DataSource=:memory:");
@@ -40,7 +30,6 @@ public sealed class RefreshTokenRaceTests : IDisposable
     [Fact]
     public async Task RotateAsync_ConcurrentRequestClaimsTokenFirst_ReturnsNullAndIssuesNothing()
     {
-        // Arrange
         var competitor = new ConcurrentWinnerInterceptor();
         await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
             .UseSqlite(_connection)
@@ -65,10 +54,8 @@ public sealed class RefreshTokenRaceTests : IDisposable
         // The competitor commits its claim between our SELECT and our UPDATE.
         competitor.Arm();
 
-        // Act
         var result = await service.RotateAsync(raw, CancellationToken.None);
 
-        // Assert
         competitor.Fired.Should().BeTrue("the test must actually exercise the race window");
         result.Should().BeNull();
 
@@ -82,10 +69,8 @@ public sealed class RefreshTokenRaceTests : IDisposable
         (await service.RotateAsync(winnersRaw, CancellationToken.None)).Should().NotBeNull();
     }
 
-    // Simulates another request winning the race: just before RotateAsync's claiming
-    // UPDATE runs, mark the token as already rotated (exactly what the winner's UPDATE does).
-    // A DbCommandInterceptor is an EF Core hook that runs before every SQL command EF sends,
-    // which lets the test slip its own SQL in at the exact moment it needs.
+    // Simulates the winner: just before RotateAsync's claiming UPDATE, mark the token as rotated.
+    // A DbCommandInterceptor runs before every SQL command EF sends.
     private sealed class ConcurrentWinnerInterceptor : DbCommandInterceptor
     {
         public const string WinnerHash = "WINNER-HASH";

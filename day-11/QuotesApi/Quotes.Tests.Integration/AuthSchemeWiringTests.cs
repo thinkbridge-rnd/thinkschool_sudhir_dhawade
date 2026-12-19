@@ -12,12 +12,8 @@ using QuotesApi.Services;
 
 namespace Quotes.Tests.Integration;
 
-// The app accepts two kinds of access token:
-// - "SelfIssued": tokens the app creates itself at /api/auth/login (signed with Jwt:SigningKey).
-// - "Entra": tokens issued by Microsoft Entra ID (Azure AD) for our app registration.
-// AuthSchemeSelector looks at each incoming token and picks the right validator (scheme).
-// These tests check that both validators are set up safely, because a mistake here lets
-// forged or foreign tokens in, and nothing else would notice until it was exploited.
+// AuthSchemeSelector picks SelfIssued or Entra per token. A mistake in either scheme's setup
+// lets forged or foreign tokens in, and nothing else would notice.
 public class AuthSchemeWiringTests(IntegrationFactory factory)
     : IClassFixture<IntegrationFactory>
 {
@@ -27,39 +23,30 @@ public class AuthSchemeWiringTests(IntegrationFactory factory)
     [Fact]
     public async Task PostQuotes_MalformedJwtShapedBearerToken_Returns401()
     {
-        // Arrange
         var client = factory.CreateClient();
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", "aaa.bbb.ccc");
 
-        // Act
         var response = await client.PostAsync("/api/quotes",
             Helpers.Json(new { author = "Seneca", text = "Luck is preparation." }));
 
-        // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
-    // The Entra scheme must be pinned to OUR tenant and OUR app registration.
-    // Without the issuer pin, tokens from any Entra tenant could be accepted; without the
-    // audience pin, a token issued for any other app in our tenant would be accepted.
-    // This reads the configured options straight from DI (no HTTP call) and compares them
-    // with the Entra section of appsettings.json. ClockSkew zero means an expired token
-    // is refused right away, not after the default 5 minutes of grace.
+    // Without the issuer pin any Entra tenant's tokens could pass; without the audience pin,
+    // tokens for any other app in our tenant. ClockSkew zero refuses expired tokens at once.
     [Fact]
     public void EntraScheme_Configured_PinsIssuerAndAudienceToConfiguredTenantAndApp()
     {
-        // Arrange
         var config = factory.Services.GetRequiredService<IConfiguration>();
         var tenantId = config["Entra:TenantId"];
         var audience = config["Entra:Audience"];
 
-        // Act: JwtBearerOptions are NAMED options (one per scheme), so read them by name.
+        // JwtBearerOptions are NAMED options (one per scheme), so read them by name.
         var options = factory.Services
             .GetRequiredService<IOptionsMonitor<JwtBearerOptions>>()
             .Get(AuthSchemeSelector.Entra);
 
-        // Assert
         var expectedIssuer = $"https://login.microsoftonline.com/{tenantId}/v2.0";
         options.Authority.Should().Be(expectedIssuer);
         options.TokenValidationParameters.ValidIssuer.Should().Be(expectedIssuer);
@@ -68,25 +55,18 @@ public class AuthSchemeWiringTests(IntegrationFactory factory)
         options.MapInboundClaims.Should().BeFalse();
     }
 
-    // The SelfIssued validator must check exactly what JwtFactory signs with (JwtOptions):
-    // same issuer, audience and key, and only the HS256 algorithm. If they drift apart,
-    // every login token is rejected (users locked out), or a token signed some other way
-    // could be accepted.
-    // JwtBearerOptions are NAMED options (one per scheme). IOptions<T> only returns the
-    // unnamed default instance, so reading a scheme's options needs IOptionsMonitor<T>.Get(name).
+    // Must match what JwtFactory signs with, or logins break or foreign tokens pass.
+    // IOptions<T> only returns the unnamed instance, so use IOptionsMonitor<T>.Get(name).
     [Fact]
     public void SelfIssuedScheme_Configured_UsesIssuerAudienceAndKeyFromJwtOptions()
     {
-        // Arrange
         var jwt = factory.Services.GetRequiredService<IOptions<JwtOptions>>().Value;
 
-        // Act
         var options = factory.Services
             .GetRequiredService<IOptionsMonitor<JwtBearerOptions>>()
             .Get(AuthSchemeSelector.SelfIssued);
 
-        // Assert: also compare with the literal values, so the test fails if both sides
-        // were accidentally empty.
+        // Also compare with literal values, so the test fails if both sides were empty.
         var tvp = options.TokenValidationParameters;
         tvp.ValidIssuer.Should().Be(jwt.Issuer).And.Be("quotes-api");
         tvp.ValidAudience.Should().Be(jwt.Audience).And.Be("quotes-client");

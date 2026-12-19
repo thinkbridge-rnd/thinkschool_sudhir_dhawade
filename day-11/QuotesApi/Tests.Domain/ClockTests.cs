@@ -2,14 +2,9 @@ using QuotesApi.Models;
 
 namespace Tests.Domain;
 
-// Checks that Quote.Create takes "now" as a parameter instead of reading the system clock.
-// Code that reads DateTime.Now internally can't be tested reliably, because the time
-// changes on every run.
 public class ClockTests
 {
-    // Problem it prevents: if Quote.Create ignored the time we pass in and used the real
-    // clock, CreatedAt could not be tested and could not be controlled (e.g. by IClock).
-    // We pass a frozen time and check that exactly that value is stored.
+    // If Create used the real clock, CreatedAt could not be tested or controlled (IClock).
     [Fact]
     public void Quote_Create_uses_provided_time_not_system_time()
     {

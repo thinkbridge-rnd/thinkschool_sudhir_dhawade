@@ -10,34 +10,19 @@ using QuotesApi.Services;
 
 namespace Tests.Domain;
 
-// Integration tests for security. They start the real app in memory (see
-// CustomWebApplicationFactory) and send real HTTP requests, so the whole pipeline is
-// tested: authentication (who are you? missing/bad token -> 401) and authorization
-// (are you allowed? valid token but not allowed -> 403).
-// Two policies are covered:
-//   "can-edit-quotes"      - the token must have the claim scope = "quotes.write".
-//   "can-delete-own-quote" - you may only delete a quote you created (OwnQuoteHandler).
-// The refresh-token reuse detection is also tested here.
+// Real app in memory: missing or bad token -> 401, valid token but not allowed -> 403.
+// The refresh-token reuse test also lives here, although it is not a policy test.
 public class AuthorizationPolicyTests(CustomWebApplicationFactory factory)
     : IClassFixture<CustomWebApplicationFactory>
 {
-    // --- helpers -----------------------------------------------------------
-
     private HttpClient CreateClient() => factory.CreateClient();
 
-    // Creates a signed access token (JWT) for user 1, without going through /login.
-    // includeScope = true: uses the app's own JwtFactory, exactly like login does.
-    // includeScope = false: builds the token by hand without the "scope" claim, to act
-    // like a valid user whose token lacks the quotes.write permission.
+    // includeScope = false builds the token by hand, because JwtFactory always adds quotes.write.
     private string MintToken(bool includeScope = true)
     {
-        // JwtFactory and the options are services of the running app. We create a DI scope
-        // to get them, the same way a request would.
         using var scope = factory.Services.CreateScope();
         var jwtFactory = scope.ServiceProvider.GetRequiredService<JwtFactory>();
 
-        // JwtFactory.Create always adds scope = quotes.write, so it can't make a token
-        // without it. For the "no scope" case we build the token ourselves below.
         if (includeScope)
             return jwtFactory.Create(userId: 1);
 
@@ -63,11 +48,8 @@ public class AuthorizationPolicyTests(CustomWebApplicationFactory factory)
             });
     }
 
-    // Turns any object into a JSON request body.
     private static StringContent JsonBody(object payload) =>
         new(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-
-    // --- Policy 1: can-edit-quotes (scope claim) ---------------------------
 
     // Without this, anonymous users could create quotes. No Authorization header must
     // give 401 Unauthorized ("log in first").
@@ -113,9 +95,6 @@ public class AuthorizationPolicyTests(CustomWebApplicationFactory factory)
         response.StatusCode.Should().Be(HttpStatusCode.Created);
     }
 
-    // --- Policy 2: can-delete-own-quote (custom requirement) ---------------
-
-    // Anonymous users must not be able to delete anything: no token gives 401.
     [Fact]
     public async Task DELETE_quote_without_token_returns_401()
     {
@@ -126,10 +105,7 @@ public class AuthorizationPolicyTests(CustomWebApplicationFactory factory)
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
-    // A stolen or old token must stop working once it expires. We build a token that is
-    // correctly signed and has the scope, but expired 10 minutes ago, and expect 401.
-    // If lifetime checking were turned off, this would return 201.
-    // (It uses the real DateTime.UtcNow, because the app's clock is the real clock too.)
+    // Uses the real DateTime.UtcNow, because the app's clock is the real clock too.
     [Fact]
     public async Task POST_quotes_with_expired_token_returns_401()
     {
@@ -165,12 +141,8 @@ public class AuthorizationPolicyTests(CustomWebApplicationFactory factory)
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
-    // Refresh-token theft protection ("reuse detection"). Each refresh token can be used
-    // only once; using it returns a new one. If an OLD, already-used token comes back,
-    // someone has probably stolen it. The server then revokes the whole "family" (every
-    // token from that login), so even the newest token stops working and the thief is
-    // locked out. Uses the seeded user test@quotes.dev / Passw0rd!.
-    // (This tests the /api/auth endpoints, not an authorization policy, but it lives here.)
+    // Each refresh token works once. Replaying a used one must revoke the whole family, so even
+    // the newest token stops working and the thief is locked out.
     [Fact]
     public async Task Refresh_after_reuse_returns_401_for_new_token_too()
     {
@@ -208,12 +180,9 @@ public class AuthorizationPolicyTests(CustomWebApplicationFactory factory)
     }
 
     // Without the ownership rule, any logged-in user could delete anyone's quotes.
-    // User 1 creates a quote, then user 99 (valid token, correct scope) tries to delete
-    // it. OwnQuoteHandler sees that the owner is not user 99 and denies it: 403.
     [Fact]
     public async Task DELETE_quote_owned_by_another_user_returns_403()
     {
-        // Create a quote as user 1 and read its id from the response.
         var client = CreateClient();
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", MintToken(includeScope: true));

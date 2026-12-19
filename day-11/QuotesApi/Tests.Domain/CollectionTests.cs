@@ -3,18 +3,13 @@ using QuotesApi.Models;
 
 namespace Tests.Domain;
 
-// Unit tests for the Collection domain model: its business rules ("invariants") must hold
-// no matter which endpoint or service uses it. Each rule that is broken throws a
-// CollectionRuleViolationException, which the API turns into a 4xx response.
-// Note: Quotes.Tests.Unit/CollectionTests.cs covers the same rules (and a few more),
-// so these tests are mostly duplicates.
+// Note: Quotes.Tests.Unit/CollectionTests.cs covers the same rules, so these are mostly duplicates.
 public class CollectionTests
 {
     // Any timestamp works here; the tests only check rules, not dates.
     private static readonly DateTimeOffset Now = DateTimeOffset.UtcNow;
 
-    // A collection with no name would show up as a blank entry in the UI.
-    // Name must be 3-80 characters after trimming, so "" is rejected.
+    // A blank name would show up as an empty entry in the UI.
     [Fact]
     public void Empty_name_throws()
     {
@@ -23,8 +18,7 @@ public class CollectionTests
         act.Should().Throw<CollectionRuleViolationException>();
     }
 
-    // Long names would break the UI layout and the database column size.
-    // NameMaxLength = 80, so 81 characters must be rejected.
+    // Long names break the UI layout and the database column size.
     [Fact]
     public void Name_over_80_chars_throws()
     {
@@ -36,7 +30,6 @@ public class CollectionTests
     }
 
     // Stops a single collection from growing without limit.
-    // MaxItems = 50: we fill it with 50 quotes, then the 51st must be rejected.
     [Fact]
     public void Adding_51st_item_throws()
     {
@@ -73,8 +66,6 @@ public class CollectionTests
         act.Should().Throw<CollectionRuleViolationException>();
     }
 
-    // Checks that RemoveItem really removes the item: after one add and one remove,
-    // Items must be empty.
     [Fact]
     public void Add_then_remove_leaves_zero_items()
     {

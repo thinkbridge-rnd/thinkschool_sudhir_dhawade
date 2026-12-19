@@ -13,23 +13,14 @@ using Serilog.Events;
 
 namespace Quotes.Tests.Integration;
 
-// End-to-end check of Program.cs's tracing pipeline (with an in-memory exporter in
-// place of OTLP): the custom span is actually picked up by AddSource, it sits in
-// the request's trace, and the TraceId Serilog writes equals that OTel trace id.
-//
-// Why: RefreshTokenTracingTests proves the service CREATES the span, but in production a
-// span is only exported if Program.cs registers its source name. A typo there drops every
-// custom span silently. And if the log TraceId differs from the trace's id, you cannot jump
-// from a log line to its trace in the monitoring tool.
+// RefreshTokenTracingTests proves the span is created; this proves Program.cs exports it (a
+// typo in AddSource drops it silently) and that the Serilog TraceId equals the trace id.
 public class TracingWiringTests
 {
-    // Log in, then refresh. Check the exported trace of the refresh request contains the
-    // server span and, as its child, the "rotate-refresh-token" span tagged "rotated", and
-    // that this trace id is the TraceId in the request's Serilog summary line.
     [Fact]
     public async Task Refresh_ExportsRotateSpanInRequestTrace_AndLogTraceIdMatches()
     {
-        // Arrange: capture logs (Serilog sink) and exported spans (in-memory exporter).
+        // Capture logs (Serilog sink) and exported spans (in-memory exporter).
         var sink = new CapturingSink();
         var exported = new LockedActivities();
         using var baseFactory = new IntegrationFactory();
@@ -46,7 +37,6 @@ public class TracingWiringTests
         var refreshToken = JsonDocument.Parse(await login.Content.ReadAsStringAsync())
             .RootElement.GetProperty("refreshToken").GetString()!;
 
-        // Act
         var resp = await client.PostAsync("/api/auth/refresh", Helpers.Json(new { refreshToken }));
         resp.StatusCode.Should().Be(HttpStatusCode.OK);
 
@@ -63,7 +53,6 @@ public class TracingWiringTests
             await Task.Delay(20);
         }
 
-        // Assert
         logTraceId.Should().NotBeNullOrEmpty();
         // Other hosts in this test run share the process-wide ActivitySources, so only
         // look at the trace that this request's log line points to.

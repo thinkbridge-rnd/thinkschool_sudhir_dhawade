@@ -4,12 +4,7 @@ using Microsoft.Extensions.Options;
 
 namespace Quotes.Tests.Integration;
 
-// Fail fast on bad configuration. The app validates its options with ValidateOnStart, so a
-// missing or invalid setting stops the app from booting with a clear error. Without it,
-// the app would start fine and only fail later, on the first login or refresh in
-// production, when real users are affected.
-// Each test boots the app with one bad setting and checks that startup throws
-// OptionsValidationException for the right options class.
+// ValidateOnStart: a bad setting must stop startup, not fail on the first login in production.
 public class OptionsValidationTests
 {
     // A signing key that is missing or shorter than 32 characters is too weak for HS256.
@@ -52,9 +47,7 @@ public class OptionsValidationTests
         act.Should().NotThrow();
     }
 
-    // Boots the app with one setting overridden and returns the exception startup threw
-    // (or null). CreateClient() is what actually starts the app host.
-    // Record.Exception is xUnit's way to catch an exception and return it.
+    // CreateClient() is what actually starts the app host.
     private static Exception? StartWith(string key, string value)
     {
         using var baseFactory = new IntegrationFactory();
