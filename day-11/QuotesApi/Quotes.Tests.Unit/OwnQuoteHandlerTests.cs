@@ -8,24 +8,16 @@ using QuotesApi.Repositories;
 
 namespace Quotes.Tests.Unit;
 
-// Unit tests for OwnQuoteHandler, the code behind the "can-delete-own-quote" policy
-// ("you may only delete your own quote").
-// The handler must fail CLOSED: whenever it cannot establish ownership it must not
-// call Succeed, and must not throw (a throw becomes a 500 instead of a 403).
-// These tests cover the early exits that happen before the database lookup.
-// The "different owner" case is covered by AuthorizationPolicyTests in Tests.Domain.
+// Fail closed: when ownership can't be established, no Succeed and no throw (a throw is a 500).
+// The "different owner" case is covered by Tests.Domain/AuthorizationPolicyTests.
 public class OwnQuoteHandlerTests
 {
-    // A logged-in user with sub = "1". The "test" argument is the authentication type;
-    // any non-empty value marks the identity as authenticated.
+    // Any non-empty authentication type marks the identity as authenticated.
     private static readonly ClaimsPrincipal UserOne =
         new(new ClaimsIdentity([new Claim("sub", "1")], "test"));
 
-    // Runs the handler the way ASP.NET Core would, without a web server.
-    // AuthorizationHandlerContext is the object ASP.NET Core gives every handler: the
-    // requirements to check, the user, and the "resource" (for endpoint policies this is
-    // the HttpContext). After HandleAsync, context.HasSucceeded tells us the decision.
-    // The repository is an NSubstitute fake, so we can check whether it was called.
+    // Runs the handler as ASP.NET Core would. The repository is an NSubstitute fake, so tests
+    // can check whether it was called.
     private static async Task<(AuthorizationHandlerContext Context, IQuoteRepository Repo)> Handle(object? resource)
     {
         var repo = Substitute.For<IQuoteRepository>();
@@ -42,10 +34,9 @@ public class OwnQuoteHandlerTests
     [Fact]
     public async Task HandleAsync_ResourceIsNotHttpContext_DoesNotSucceedOrQueryRepository()
     {
-        // Arrange + Act: e.g. IAuthorizationService.AuthorizeAsync(user, someQuote, policy)
+        // e.g. IAuthorizationService.AuthorizeAsync(user, someQuote, policy)
         var (context, repo) = await Handle(resource: new object());
 
-        // Assert
         context.HasSucceeded.Should().BeFalse();
         await repo.DidNotReceiveWithAnyArgs().GetByIdAsync(default, default);
     }
@@ -58,15 +49,13 @@ public class OwnQuoteHandlerTests
     [InlineData("abc")]  // policy applied to a route without the :int constraint
     public async Task HandleAsync_RouteIdMissingOrNotInteger_DoesNotSucceedOrQueryRepository(string? routeId)
     {
-        // Arrange: a fake HTTP request with (or without) a route value "id".
+        // A fake HTTP request with (or without) a route value "id".
         var http = new DefaultHttpContext();
         if (routeId is not null)
             http.Request.RouteValues["id"] = routeId;
 
-        // Act
         var (context, repo) = await Handle(resource: http);
 
-        // Assert
         context.HasSucceeded.Should().BeFalse();
         await repo.DidNotReceiveWithAnyArgs().GetByIdAsync(default, default);
     }

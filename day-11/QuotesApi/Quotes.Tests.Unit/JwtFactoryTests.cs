@@ -8,10 +8,6 @@ using QuotesApi.Services;
 
 namespace Quotes.Tests.Unit;
 
-// Unit tests for JwtFactory, which creates the access tokens handed out by
-// /api/auth/login and /api/auth/refresh. If a token had the wrong issuer, audience,
-// expiry or claims, every API call made with it would fail (or a token could live
-// too long). These tests build JwtFactory directly, with no web app and no database.
 public class JwtFactoryTests
 {
     // "Now" is frozen, so expiry and issued-at times can be checked exactly.
@@ -27,11 +23,7 @@ public class JwtFactoryTests
         AccessTokenLifetime = TimeSpan.FromMinutes(15)
     };
 
-    // Creates a JwtFactory with a fake clock and the test options.
-    // Substitute.For<IClock>() (NSubstitute) makes a fake IClock. ".Returns" says
-    // what it should answer, so UtcNow always returns FrozenNow.
-    // Options.Create wraps plain options in IOptions<T>, which is what DI normally provides.
-    // "TestJwt with { ... }" copies the record and changes only the lifetime.
+    // Fake IClock (NSubstitute), so UtcNow always returns FrozenNow.
     private static JwtFactory BuildFactory(TimeSpan? accessTokenLifetime = null)
     {
         var clock = Substitute.For<IClock>();
@@ -66,7 +58,6 @@ public class JwtFactoryTests
         return (JsonWebToken)result.SecurityToken;
     }
 
-    // Basic smoke test: Create returns some token string.
     [Fact]
     public void Create_ReturnsNonEmptyToken()
     {

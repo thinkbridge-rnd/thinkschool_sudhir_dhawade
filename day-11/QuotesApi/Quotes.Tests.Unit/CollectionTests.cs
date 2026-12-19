@@ -3,21 +3,12 @@ using QuotesApi.Models;
 
 namespace Quotes.Tests.Unit;
 
-// Unit tests for the Collection domain model (a user's named list of favourite quotes).
-// Collection protects its own rules: name 3-80 characters, an owner is required, at most
-// MaxItems (50) quotes, no duplicate quotes. Breaking a rule throws
-// CollectionRuleViolationException. These tests make sure no caller can create an
-// invalid collection, whatever endpoint or service it comes from.
-// [Theory] + [InlineData(...)]: xUnit runs the same test once for each InlineData value.
 public class CollectionTests
 {
     // A fixed time, so results are the same on every run.
     private static readonly DateTimeOffset Now =
         new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
 
-    // --- constructor ---
-
-    // The happy path: valid input is stored as given.
     [Fact]
     public void Constructor_ValidInputs_SetsNameAndOwnerId()
     {
@@ -38,7 +29,6 @@ public class CollectionTests
         collection.OwnerId.Should().Be("user-1");
     }
 
-    // Names shorter than NameMinLength (3) are rejected.
     [Theory]
     [InlineData("ab")]           // too short (< 3)
     [InlineData("")]             // empty
@@ -74,9 +64,6 @@ public class CollectionTests
         act.Should().Throw<CollectionRuleViolationException>();
     }
 
-    // --- AddItem ---
-
-    // Adding a new quote puts exactly one item with that QuoteId in Items.
     [Fact]
     public void AddItem_NewQuoteId_AddsToItems()
     {
@@ -113,9 +100,6 @@ public class CollectionTests
         act.Should().Throw<CollectionRuleViolationException>();
     }
 
-    // --- RemoveItem ---
-
-    // Removing a quote that is in the collection leaves Items empty.
     [Fact]
     public void RemoveItem_ExistingQuoteId_RemovesFromItems()
     {

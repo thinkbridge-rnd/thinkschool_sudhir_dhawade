@@ -7,20 +7,11 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Quotes.Tests.Integration;
 
-// End-to-end tests for the quote endpoints (/api/quotes): who may list, create and delete.
-// They protect the app's security rules: anonymous users cannot write, a token without the
-// quotes.write scope cannot create, and nobody can delete another user's quote.
-//
-// IClassFixture<IntegrationFactory>: xUnit creates one factory (one app + one in-memory
-// SQLite database) for this whole class. Tests in the class share that database, so a test
-// must not assume it is empty. Each test creates its own HttpClient and its own data.
+// One factory and one SQLite database per class: tests must not assume it is empty.
 public class QuoteEndpointTests(IntegrationFactory factory)
     : IClassFixture<IntegrationFactory>
 {
-    // --- GET /api/quotes ---
-
-    // Listing quotes is public (no token) and returns a JSON page with an "items" array.
-    // Note: it only checks that "items" exists, not that the list is empty (see the name).
+    // Only checks that "items" exists, not that it is empty (despite the test name).
     [Fact]
     public async Task GET_quotes_returns_200_and_empty_list_on_fresh_db()
     {
@@ -33,10 +24,6 @@ public class QuoteEndpointTests(IntegrationFactory factory)
         body.Should().Contain("items");
     }
 
-    // --- POST /api/quotes ---
-
-    // Creating a quote needs a login. Without a token the answer must be 401 Unauthorized
-    // ("who are you?").
     [Fact]
     public async Task POST_quotes_without_token_returns_401()
     {
@@ -48,8 +35,6 @@ public class QuoteEndpointTests(IntegrationFactory factory)
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
-    // With a valid token (which carries the quotes.write scope) the quote is created:
-    // 201 Created plus a Location header pointing to the new quote.
     [Fact]
     public async Task POST_quotes_with_valid_token_returns_201_and_location_header()
     {
@@ -63,15 +48,12 @@ public class QuoteEndpointTests(IntegrationFactory factory)
         response.Headers.Location.Should().NotBeNull();
     }
 
-    // A logged-in user whose token lacks the quotes.write scope must get 403 Forbidden
-    // ("I know who you are, but you may not do this"). This proves the scope policy is
-    // enforced, not just "any valid token".
+    // 403, not 401: proves the scope is enforced, not just "any valid token".
     [Fact]
     public async Task POST_quotes_with_missing_scope_returns_403()
     {
         var client = factory.CreateClient();
 
-        // Build a token without quotes.write scope
         var noScopeToken = TokenWithoutScope(factory);
         client.DefaultRequestHeaders.Authorization =
             new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", noScopeToken);
@@ -99,7 +81,6 @@ public class QuoteEndpointTests(IntegrationFactory factory)
         response.StatusCode.Should().Be(HttpStatusCode.Created);
     }
 
-    // An Entra-style token that has other permissions but NOT quotes.write is still refused.
     [Fact]
     public async Task POST_quotes_with_scp_without_write_returns_403()
     {
@@ -129,9 +110,6 @@ public class QuoteEndpointTests(IntegrationFactory factory)
         body.Should().Contain("Author must be between");
     }
 
-    // --- DELETE /api/quotes/{id} ---
-
-    // Deleting needs a login. Without a token the answer must be 401.
     [Fact]
     public async Task DELETE_quote_without_token_returns_401()
     {
@@ -142,9 +120,6 @@ public class QuoteEndpointTests(IntegrationFactory factory)
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
-    // Ownership rule (OwnQuoteHandler): a user must not delete someone else's quote.
-    // Arrange: user 1 creates a quote. Act: switch the same client to user 2 and delete it.
-    // Assert: 403 Forbidden.
     [Fact]
     public async Task DELETE_quote_owned_by_another_user_returns_403()
     {
@@ -166,7 +141,6 @@ public class QuoteEndpointTests(IntegrationFactory factory)
         deleteResp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
-    // The owner can delete their own quote: create as user 1, delete as user 1, 204 No Content.
     [Fact]
     public async Task DELETE_own_quote_returns_204()
     {
@@ -189,22 +163,16 @@ public class QuoteEndpointTests(IntegrationFactory factory)
     [Fact]
     public async Task DELETE_NonexistentQuote_Returns403()
     {
-        // Arrange
         var client = factory.CreateClient();
         Helpers.Authorize(client, factory, userId: 1);
 
-        // Act
         var response = await client.DeleteAsync("/api/quotes/999999");
 
-        // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
-    // --- Soft delete ---
-    // DELETE only sets IsDeleted = true; the global query filter in AppDbContext must then
-    // hide the quote everywhere. Before the fix, deleted quotes kept showing up.
+    // Soft delete: the global query filter in AppDbContext must hide the quote everywhere.
 
-    // After deleting, the quote is gone for readers: GET by id is 404 and the list skips it.
     [Fact]
     public async Task Deleted_quote_returns_404_and_is_not_listed()
     {
@@ -265,7 +233,6 @@ public class QuoteEndpointTests(IntegrationFactory factory)
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
-    // Creates a quote with the client's current token, checks it worked, returns its id.
     private static async Task<int> CreateQuote(HttpClient client)
     {
         var createResp = await client.PostAsync("/api/quotes",

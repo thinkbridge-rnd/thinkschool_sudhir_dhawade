@@ -4,18 +4,13 @@ using QuotesApi.Authorization;
 
 namespace Quotes.Tests.Unit;
 
-// Unit tests for ScopeClaims.HasScope, the check behind the "can-edit-quotes" policy.
-// It must accept the permission from BOTH token types: our own tokens ("scope" claim) and
-// Microsoft Entra tokens ("scp" claim, several permissions separated by spaces).
-// Before this check existed, every Entra user got 403 when creating a quote.
+// Before this check existed, every Entra user ("scp" claim) got 403 when creating a quote.
 public class ScopeClaimsTests
 {
-    // Builds a user whose token contains one claim (or none when type is null).
     private static ClaimsPrincipal User(string? type, string? value) =>
         new(new ClaimsIdentity(
             type is null ? [] : [new Claim(type, value!)], "test"));
 
-    // [Theory] runs the same test once per [InlineData] row.
     [Theory]
     // Our own login token.
     [InlineData("scope", "quotes.write", true)]

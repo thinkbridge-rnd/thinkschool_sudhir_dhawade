@@ -15,10 +15,8 @@ namespace Tests.Domain;
 // Every other method does nothing, because the test only calls the GET endpoint.
 public sealed class BlockingRepo : ICollectionRepository
 {
-    // Completed when GetByIdAsync starts. The test waits for this before it cancels,
-    // so it never cancels too early.
-    // RunContinuationsAsynchronously: code waiting on this signal runs on another
-    // thread, not inside TrySetResult. This avoids deadlocks.
+    // Set when GetByIdAsync starts, so the test never cancels too early.
+    // RunContinuationsAsynchronously: waiters don't run inside TrySetResult (avoids deadlocks).
     public TaskCompletionSource Entered { get; } =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -57,16 +55,13 @@ public sealed class BlockingRepo : ICollectionRepository
 
 public class CancellationTests
 {
-    // Setup: start the real app, but replace ICollectionRepository with BlockingRepo.
-    // Steps: call GET /api/collections/1, wait until the repo is running, then cancel the
-    // client's token. If the repo sees the cancellation, the token reached it.
-    // If it didn't, the last WaitAsync times out after 5 seconds and the test fails.
+    // Cancel only after the repo has started. If the token never reaches it, the last
+    // WaitAsync times out after 5 seconds and the test fails.
     [Fact]
     public async Task Cancelling_request_stops_repository_work()
     {
-        // WithWebHostBuilder makes a copy of the factory with extra settings, just for this test.
-        // ConfigureTestServices runs after Program.cs, so our registration replaces the real
-        // repository. The lambda returns the same "repo" object, so the test can watch its signals.
+        // ConfigureTestServices runs after Program.cs, so this repo replaces the real one; the
+        // lambda returns the same instance, so the test can watch its signals.
         var repo = new BlockingRepo();
         await using var factory = new CustomWebApplicationFactory()
             .WithWebHostBuilder(b =>

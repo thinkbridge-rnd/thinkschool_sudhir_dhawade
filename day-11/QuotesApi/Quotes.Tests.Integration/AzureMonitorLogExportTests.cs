@@ -12,20 +12,10 @@ using QuotesApi.Services;
 
 namespace Quotes.Tests.Integration;
 
-// Regression test for a real production bug: "the App Insights traces table only gets
-// Microsoft.Hosting.Lifetime logs". The app's own logs (e.g. "Created quote") never
-// arrived in Azure, so nobody could debug requests in production.
-//
-// Path under test: ILogger -> Serilog (writeToProviders: true) -> OpenTelemetry logger
-// provider -> exporters. An in-memory exporter stands in for Azure Monitor and sits at the
-// same place in the log pipeline, so it sees each record exactly as the Azure exporter would.
-//
-// Root cause: the Azure Monitor exporter's trace-based log sampler only ships a log that has
-// a trace context when its TraceFlags are exactly Recorded. On .NET 10, request Activities
-// also carry the W3C level-2 RandomTraceId flag (Recorded | RandomTraceId == 3), so every log
-// written during a request was silently dropped while the request span itself was still
-// exported. Logs without a trace (Hosting.Lifetime) were unaffected.
-// The fix is Observability/LogTraceFlagsProcessor.cs, which resets the flags to Recorded.
+// Regression test: logs written during a request never reached App Insights, because the
+// Azure Monitor exporter drops trace-correlated logs unless TraceFlags are exactly Recorded
+// (.NET 10 also sets RandomTraceId). Fixed by LogTraceFlagsProcessor. The in-memory exporter
+// sits where Azure Monitor's exporter would, so it sees each record the same way.
 public class AzureMonitorLogExportTests
 {
     // POST a quote and check the "Created quote" log reaches the export point with:
@@ -34,8 +24,7 @@ public class AzureMonitorLogExportTests
     [Fact]
     public async Task PostQuote_ExportsQuoteRepositoryLog_WithQuoteIdUserIdAndRequestTrace_AsSampledForAzureMonitor()
     {
-        // Arrange: in-memory "exporters" are just lists that collect every exported log
-        // record and span, so the test can inspect them.
+        // In-memory "exporters" collect every exported log record and span.
         var logs = new LockedCollection<LogRecord>();
         var spans = new LockedCollection<Activity>();
         using var baseFactory = new IntegrationFactory();
@@ -54,7 +43,6 @@ public class AzureMonitorLogExportTests
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
                 "Bearer", scope.ServiceProvider.GetRequiredService<JwtFactory>().Create(42));
 
-        // Act
         var resp = await client.PostAsync("/api/quotes",
             Helpers.Json(new { author = "Ada Lovelace", text = "Logs must reach App Insights." }));
         resp.StatusCode.Should().Be(HttpStatusCode.Created);
@@ -73,7 +61,7 @@ public class AzureMonitorLogExportTests
                && DateTime.UtcNow < deadline)
             await Task.Delay(20);
 
-        // Assert: the log belongs to the trace of this exact request.
+        // The log belongs to the trace of this exact request.
         spans.Snapshot().Should().ContainSingle(
             a => IsPostQuotesServerSpan(a) && a.TraceId == created.TraceId,
             "the log must carry the trace id of the POST /api/quotes request it was written in");

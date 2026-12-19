@@ -4,16 +4,11 @@ using FluentAssertions;
 
 namespace Tests.Domain;
 
-// Integration tests for GET /api/quotes. They send real HTTP requests to the app, which
-// runs in memory through CustomWebApplicationFactory, so routing, validation and JSON
-// shape are all tested together.
 public class QuotesEndpointTests(CustomWebApplicationFactory factory)
     : IClassFixture<CustomWebApplicationFactory>
 {
-    // Clients (front-ends) depend on the paged response shape: page, size, totalCount,
-    // items. If someone renamed a field or returned a bare array, the clients would break.
-    // We read the JSON and check that each field exists with the expected type and value.
-    // (totalCount >= 0 only proves the field exists and is a number.)
+    // Front-ends depend on this shape (page, size, totalCount, items). totalCount >= 0 only
+    // proves the field exists and is a number.
     [Fact]
     public async Task GET_quotes_returns_paged_envelope()
     {

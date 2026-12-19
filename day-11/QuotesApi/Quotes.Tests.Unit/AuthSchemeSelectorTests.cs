@@ -6,13 +6,8 @@ using QuotesApi.Authorization;
 
 namespace Quotes.Tests.Unit;
 
-// The API accepts two kinds of tokens: our own (SelfIssued, from /api/auth/login) and
-// Microsoft Entra ID tokens. AuthSchemeSelector reads the token's issuer ("iss") from the
-// Authorization header and decides which scheme validates it. It only routes; the
-// chosen scheme does the real security checks.
-// If it routed wrongly, valid Entra users would get 401. If it threw on junk input,
-// a bad header would cause a 500 instead of a clean 401.
-// [Theory] + [InlineData(...)]: xUnit runs the same test once for each InlineData value.
+// The selector only routes: wrong routing gives Entra users 401, and throwing on junk input
+// would turn a bad header into a 500.
 public class AuthSchemeSelectorTests
 {
     private const string EntraIssuer =
@@ -43,24 +38,18 @@ public class AuthSchemeSelectorTests
     [InlineData("Bearer aaa.bbb.ccc")]
     public void Select_HeaderWithoutReadableBearerToken_ReturnsSelfIssued(string? header)
     {
-        // Act
         var scheme = AuthSchemeSelector.Select(header);
 
-        // Assert
         scheme.Should().Be(AuthSchemeSelector.SelfIssued);
     }
 
-    // Our own login tokens (issuer "quotes-api") must go to the SelfIssued scheme.
     [Fact]
     public void Select_SelfIssuedToken_ReturnsSelfIssued()
     {
-        // Arrange
         var header = $"Bearer {TokenIssuedBy("quotes-api")}";
 
-        // Act
         var scheme = AuthSchemeSelector.Select(header);
 
-        // Assert
         scheme.Should().Be(AuthSchemeSelector.SelfIssued);
     }
 
@@ -71,13 +60,10 @@ public class AuthSchemeSelectorTests
     [InlineData("https://LOGIN.MICROSOFTONLINE.COM/tenant/v2.0")]
     public void Select_EntraIssuedToken_ReturnsEntra(string issuer)
     {
-        // Arrange
         var header = $"Bearer {TokenIssuedBy(issuer)}";
 
-        // Act
         var scheme = AuthSchemeSelector.Select(header);
 
-        // Assert
         scheme.Should().Be(AuthSchemeSelector.Entra);
     }
 
@@ -88,13 +74,10 @@ public class AuthSchemeSelectorTests
     [InlineData("BEARER")]
     public void Select_EntraTokenWithNonCanonicalSchemeCasing_ReturnsEntra(string schemeName)
     {
-        // Arrange
         var header = $"{schemeName} {TokenIssuedBy(EntraIssuer)}";
 
-        // Act
         var scheme = AuthSchemeSelector.Select(header);
 
-        // Assert
         scheme.Should().Be(AuthSchemeSelector.Entra);
     }
 }
