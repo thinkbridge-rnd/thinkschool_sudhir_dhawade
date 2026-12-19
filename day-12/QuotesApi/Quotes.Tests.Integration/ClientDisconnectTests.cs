@@ -3,8 +3,9 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using QuotesApi.Models;
-using QuotesApi.Repositories;
+
+using MediatR;
+using QuotesApi.Features.Quotes;    
 
 namespace Quotes.Tests.Integration;
 
@@ -19,11 +20,11 @@ public class ClientDisconnectTests
     {
         // The repository blocks until the request's token fires; `entered` says the server got there.
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var repo = new StubQuoteRepository(async ct =>
+        var handler = new StubGetQuotesHandler(async ct =>
         {
             entered.TrySetResult();
             await Task.Delay(Timeout.Infinite, ct);
-            return ([], 0);
+            return new QuotesPage(1, 10, 0, []);
         });
         // FinalStatusRecorder and CapturingLoggerProvider are in TestDoubles.cs: they record
         // the server's final status code and every log line.
@@ -37,7 +38,7 @@ public class ClientDisconnectTests
             .ConfigureLogging(l => l.AddProvider(logs))
             .ConfigureTestServices(s =>
             {
-                s.AddScoped<IQuoteRepository>(_ => repo);
+                s.AddScoped<IRequestHandler<GetQuotesQuery, QuotesPage>>(_ => handler);
                 s.AddSingleton<IStartupFilter>(recorder);
             }));
         var client = factory.CreateClient();

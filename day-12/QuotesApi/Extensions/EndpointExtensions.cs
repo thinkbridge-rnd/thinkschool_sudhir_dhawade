@@ -2,6 +2,8 @@ using System.Security.Claims;
 using QuotesApi.Models;
 using QuotesApi.Repositories;
 using QuotesApi.Services;
+using MediatR;
+using QuotesApi.Features.Quotes;
 
 namespace QuotesApi.Extensions;
 
@@ -15,7 +17,7 @@ public static class EndpointExtensions
         group.MapGet("/", async (
             int? page,
             int? size,
-            IQuoteRepository repo,
+            ISender sender,
             CancellationToken ct) =>
         {
             int p = page ?? 1;
@@ -33,7 +35,7 @@ public static class EndpointExtensions
             if (errors.Count > 0)
                 return Results.ValidationProblem(errors);
 
-            var result = await repo.GetPagedAsync(p, s, ct);
+            var result = await sender.Send(new GetQuotesQuery(p, s), ct);
 
             return Results.Ok(new
             {
@@ -47,7 +49,7 @@ public static class EndpointExtensions
         group.MapPost("/", async (
             ClaimsPrincipal user,
             CreateQuoteRequest? request,
-            IQuoteRepository repo,
+            ISender sender,
             IClock clock,
             CancellationToken ct) =>
         {
@@ -61,11 +63,10 @@ public static class EndpointExtensions
             // someone else.
             var ownerId = user.FindFirstValue("sub") ?? string.Empty;
 
-            var result = Quote.Create(
-                request.Author ?? string.Empty,
-                request.Text ?? string.Empty,
-                clock.UtcNow,
-                ownerId);
+            var result = await sender.Send(new CreateQuoteCommand(request.Author ?? String.Empty,
+                                                                  request.Text ?? String.Empty,
+                                                                  ownerId
+                                                            ), ct);
 
             if (!result.IsSuccess)
                 return Results.ValidationProblem(new Dictionary<string, string[]>
@@ -73,7 +74,7 @@ public static class EndpointExtensions
                     ["quote"] = [result.Error!]
                 });
 
-            var created = await repo.AddAsync(result.Value!, ct);
+            var created = result.Value!;
 
             return Results.Created($"/api/quotes/{created.Id}", created);
         }).RequireAuthorization("can-edit-quotes");

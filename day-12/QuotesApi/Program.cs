@@ -57,6 +57,9 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
 builder.Services.AddInfrastructure(builder.Configuration);
 
+// Add MediatR for handling commands and queries. cfg registers all handlers from the current assembly.
+builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(Program).Assembly));
+
 var app = builder.Build();
 
 // Outermost, so every log line of the request (including the summary below) gets the TraceId.

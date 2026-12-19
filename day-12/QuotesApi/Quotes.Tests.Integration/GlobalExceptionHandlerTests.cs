@@ -4,6 +4,8 @@ using FluentAssertions;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using QuotesApi.Repositories;
+using MediatR;
+using QuotesApi.Features.Quotes;
 
 namespace Quotes.Tests.Integration;
 
@@ -39,10 +41,15 @@ public class GlobalExceptionHandlerTests(IntegrationFactory factory)
     {
         // A fake repository (TestDoubles.cs) that throws. ConfigureTestServices runs after the
         // app's registrations, so it replaces the real one.
-        var throwingRepo = new StubQuoteRepository(_ =>
+        
+                // A fake read handler (TestDoubles.cs) that throws. ConfigureTestServices runs after
+        // the app's registrations, so it replaces the real one.
+        var throwingHandler = new StubGetQuotesHandler(_ =>
             throw new InvalidOperationException("secret db detail: Server=prod-sql;Password=hunter2"));
         await using var app = factory.WithWebHostBuilder(b =>
-            b.ConfigureTestServices(s => s.AddScoped<IQuoteRepository>(_ => throwingRepo)));
+            b.ConfigureTestServices(s =>
+                s.AddScoped<IRequestHandler<GetQuotesQuery, QuotesPage>>(_ => throwingHandler)));
+                
         var client = app.CreateClient();
 
         var response = await client.GetAsync("/api/quotes");

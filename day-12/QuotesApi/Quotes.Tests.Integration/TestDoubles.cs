@@ -7,23 +7,17 @@ using NSubstitute;
 using QuotesApi.Services;
 using QuotesApi.Models;
 using QuotesApi.Repositories;
+using MediatR;
+using QuotesApi.Features.Quotes;
 
 namespace Quotes.Tests.Integration;
 
-// IQuoteRepository whose GetPagedAsync behaviour is supplied by the test
-// (block until cancelled, throw, ...). Other members are not used by these tests.
-internal sealed class StubQuoteRepository(
-    Func<CancellationToken, Task<(List<Quote> Items, int TotalCount)>> getPaged) : IQuoteRepository
+// Replaces the real GetQuotesQuery handler so a test can make the read path throw or block.
+internal sealed class StubGetQuotesHandler(
+    Func<CancellationToken, Task<QuotesPage>> handle) : IRequestHandler<GetQuotesQuery, QuotesPage>
 {
-    public Task<(List<Quote> Items, int TotalCount)> GetPagedAsync(int page, int size, CancellationToken ct) =>
-        getPaged(ct);
-
-    public Task<Quote?> GetByIdAsync(int id, CancellationToken ct) => throw new NotSupportedException();
-    public Task<Quote> AddAsync(Quote quote, CancellationToken ct) => throw new NotSupportedException();
-    public Task UpdateAsync(Quote quote, CancellationToken ct) => throw new NotSupportedException();
-    public Task<bool> DeleteAsync(int id, CancellationToken ct) => throw new NotSupportedException();
+    public Task<QuotesPage> Handle(GetQuotesQuery query, CancellationToken ct) => handle(ct);
 }
-
 // Outermost middleware: records the final status code the server produced,
 // which a cancelled client can never observe itself.
 internal sealed class FinalStatusRecorder : IStartupFilter
