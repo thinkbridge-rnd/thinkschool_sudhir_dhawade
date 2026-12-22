@@ -6,7 +6,13 @@ export interface QuoteListItem {
   createdAt: string;
 }
 
-/** GET /api/quotes/{id}. A different shape from the list item. */
+/** POST /api/quotes body. ONLY these two fields: the owner comes from the token. */
+export interface CreateQuoteRequest {
+  author: string;
+  text: string;
+}
+
+/** GET /api/quotes/{id} (also the 201 body of POST /api/quotes). A different shape from the list item. */
 export interface QuoteDetail {
   id: number;
   author: string;

@@ -43,6 +43,17 @@ describe('QuotesService', () => {
     service.get(3).subscribe();
     http.expectOne('/api/quotes/3').flush({});
   });
+
+  it('create() POSTs exactly { author, text } to /api/quotes', () => {
+    // An extra property sneaked in at runtime must not reach the API.
+    const sneaky = { author: 'Ada', text: 'Hi', ownerId: 'someone-else' };
+    service.create(sneaky).subscribe();
+
+    const req = http.expectOne('/api/quotes');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ author: 'Ada', text: 'Hi' });
+    req.flush({});
+  });
 });
 
 describe('toLoadError', () => {

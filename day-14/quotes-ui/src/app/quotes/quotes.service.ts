@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { API_BASE_URL } from '../../environments/api.config';
 import {
+  CreateQuoteRequest,
   LoadError,
   PagedResult,
   QuoteDetail,
@@ -22,6 +23,12 @@ export class QuotesService {
 
   get(id: number): Observable<QuoteDetail> {
     return this.http.get<QuoteDetail>(`${this.baseUrl}/${id}`);
+  }
+
+  /** POST /api/quotes. The body is built field by field, so nothing else (e.g. ownerId) can leak in. */
+  create(request: CreateQuoteRequest): Observable<QuoteDetail> {
+    const body: CreateQuoteRequest = { author: request.author, text: request.text };
+    return this.http.post<QuoteDetail>(this.baseUrl, body);
   }
 }
 

@@ -1,11 +1,13 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { LoadError, ListState, PagedResult, QuoteDetail, QuoteListItem } from './quote.models';
+import { LoginForm } from '../auth/login-form';
+import { QuoteForm } from './quote-form';
 import { QuotesService, formatLoadError, toLoadError } from './quotes.service';
 
 @Component({
   selector: 'app-quotes-page',
-  imports: [DatePipe],
+  imports: [DatePipe, LoginForm, QuoteForm],
   templateUrl: './quotes-page.html',
   styleUrl: './quotes-page.css',
 })

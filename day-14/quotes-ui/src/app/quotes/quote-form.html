@@ -1,0 +1,57 @@
+<section class="form-card" aria-labelledby="quote-form-heading" data-testid="quote-form-section">
+  <h2 id="quote-form-heading">Add a quote</h2>
+
+  <form [formGroup]="form" (ngSubmit)="submit()" data-testid="quote-form">
+    <div class="field">
+      <label for="quote-author">Author</label>
+      <!-- No maxlength attribute: it would cut the text silently and hide the error.
+           readonly (not disabled) while saving: keeps focus, and nothing typed during the
+           save can be erased by reset() without being sent. -->
+      <input
+        #authorInput
+        id="quote-author"
+        type="text"
+        autocomplete="off"
+        formControlName="author"
+        [readOnly]="saving()"
+        [attr.aria-invalid]="showError('author') ? 'true' : null"
+        [attr.aria-describedby]="showError('author') ? 'quote-author-error' : null"
+        data-testid="author"
+      />
+      @if (showError('author')) {
+        <p id="quote-author-error" class="field-error" data-testid="author-error">
+          {{ errorFor('author') }}
+        </p>
+      }
+    </div>
+
+    <div class="field">
+      <label for="quote-text">Text</label>
+      <textarea
+        #textInput
+        id="quote-text"
+        formControlName="text"
+        [readOnly]="saving()"
+        [attr.aria-invalid]="showError('text') ? 'true' : null"
+        [attr.aria-describedby]="showError('text') ? 'quote-text-error' : null"
+        data-testid="text"
+      ></textarea>
+      @if (showError('text')) {
+        <p id="quote-text-error" class="field-error" data-testid="text-error">
+          {{ errorFor('text') }}
+        </p>
+      }
+    </div>
+
+    <!-- Stays enabled when the form is invalid, so submit can show the errors and move focus. -->
+    <button type="submit" data-testid="quote-submit">
+      {{ saving() ? 'Saving...' : 'Save quote' }}
+    </button>
+  </form>
+
+  <!-- Always in the DOM, so screen readers announce each change of its text. -->
+  <p class="status" role="status" data-testid="quote-status">{{ statusText() }}</p>
+  @if (serverError(); as message) {
+    <p class="error" role="alert" data-testid="quote-server-error">{{ message }}</p>
+  }
+</section>
