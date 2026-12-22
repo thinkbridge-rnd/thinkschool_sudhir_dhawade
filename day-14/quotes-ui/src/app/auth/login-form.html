@@ -1,0 +1,59 @@
+<section class="form-card" aria-labelledby="login-heading" data-testid="login">
+  <h2 id="login-heading">Log in</h2>
+
+  @if (!auth.isLoggedIn()) {
+    <form [formGroup]="form" (ngSubmit)="submit()" data-testid="login-form">
+      <div class="field">
+        <label for="login-email">Email</label>
+        <input
+          #emailInput
+          id="login-email"
+          type="email"
+          autocomplete="username"
+          formControlName="email"
+          [attr.aria-invalid]="showError('email') ? 'true' : null"
+          [attr.aria-describedby]="showError('email') ? 'login-email-error' : null"
+          data-testid="login-email"
+        />
+        @if (showError('email')) {
+          <p id="login-email-error" class="field-error" data-testid="login-email-error">
+            {{ errorFor('email') }}
+          </p>
+        }
+      </div>
+
+      <div class="field">
+        <label for="login-password">Password</label>
+        <input
+          #passwordInput
+          id="login-password"
+          type="password"
+          autocomplete="current-password"
+          formControlName="password"
+          [attr.aria-invalid]="showError('password') ? 'true' : null"
+          [attr.aria-describedby]="showError('password') ? 'login-password-error' : null"
+          data-testid="login-password"
+        />
+        @if (showError('password')) {
+          <p id="login-password-error" class="field-error" data-testid="login-password-error">
+            {{ errorFor('password') }}
+          </p>
+        }
+      </div>
+
+      <button type="submit" data-testid="login-submit">
+        {{ loggingIn() ? 'Logging in...' : 'Log in' }}
+      </button>
+    </form>
+  }
+
+  <!-- Always in the DOM, so screen readers announce each change of its text.
+       tabindex="-1": focus can be moved here by code after login (the form it was in is removed),
+       but Tab never stops on it. -->
+  <p #status class="status" role="status" tabindex="-1" data-testid="login-status">
+    {{ statusText() }}
+  </p>
+  @if (serverError(); as message) {
+    <p class="error" role="alert" data-testid="login-error">{{ message }}</p>
+  }
+</section>

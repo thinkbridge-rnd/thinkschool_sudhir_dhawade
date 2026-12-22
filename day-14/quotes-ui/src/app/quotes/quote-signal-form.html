@@ -1,0 +1,60 @@
+<section
+  class="form-card"
+  aria-labelledby="quote-signal-form-heading"
+  data-testid="quote-signal-form-section"
+>
+  <h2 id="quote-signal-form-heading">Add a quote (Signal Forms)</h2>
+
+  <form [formRoot]="form" data-testid="quote-signal-form">
+    <!-- An error shows only after the field was touched. A submit attempt touches every field. -->
+    @let author = form.author();
+    @let authorError = author.touched() ? author.errors()[0] : undefined;
+    <div class="field">
+      <label for="quote-signal-author">Author</label>
+      <!-- [formField] also sets readonly while saving, from the readonly() rule in the schema. -->
+      <input
+        id="quote-signal-author"
+        type="text"
+        autocomplete="off"
+        [formField]="form.author"
+        [attr.aria-invalid]="authorError ? 'true' : null"
+        [attr.aria-describedby]="authorError ? 'quote-signal-author-error' : null"
+        data-testid="signal-author"
+      />
+      @if (authorError) {
+        <p id="quote-signal-author-error" class="field-error" data-testid="signal-author-error">
+          {{ authorError.message }}
+        </p>
+      }
+    </div>
+
+    @let text = form.text();
+    @let textError = text.touched() ? text.errors()[0] : undefined;
+    <div class="field">
+      <label for="quote-signal-text">Text</label>
+      <textarea
+        id="quote-signal-text"
+        [formField]="form.text"
+        [attr.aria-invalid]="textError ? 'true' : null"
+        [attr.aria-describedby]="textError ? 'quote-signal-text-error' : null"
+        data-testid="signal-text"
+      ></textarea>
+      @if (textError) {
+        <p id="quote-signal-text-error" class="field-error" data-testid="signal-text-error">
+          {{ textError.message }}
+        </p>
+      }
+    </div>
+
+    <!-- Stays enabled when the form is invalid, so submit can show the errors and move focus. -->
+    <button type="submit" data-testid="signal-quote-submit">
+      {{ form().submitting() ? 'Saving...' : 'Save quote' }}
+    </button>
+  </form>
+
+  <!-- Always in the DOM, so screen readers announce each change of its text. -->
+  <p class="status" role="status" data-testid="signal-quote-status">{{ statusText() }}</p>
+  @if (serverError(); as message) {
+    <p class="error" role="alert" data-testid="signal-quote-server-error">{{ message }}</p>
+  }
+</section>
