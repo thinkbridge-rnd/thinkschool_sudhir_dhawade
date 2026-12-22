@@ -3,11 +3,12 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { LoadError, ListState, PagedResult, QuoteDetail, QuoteListItem } from './quote.models';
 import { LoginForm } from '../auth/login-form';
 import { QuoteForm } from './quote-form';
+import { QuoteSignalForm } from './quote-signal-form';
 import { QuotesService, formatLoadError, toLoadError } from './quotes.service';
 
 @Component({
   selector: 'app-quotes-page',
-  imports: [DatePipe, LoginForm, QuoteForm],
+  imports: [DatePipe, LoginForm, QuoteForm, QuoteSignalForm],
   templateUrl: './quotes-page.html',
   styleUrl: './quotes-page.css',
 })
