@@ -1,0 +1,82 @@
+<main class="layout">
+  <section class="list" aria-label="Quotes">
+    <header class="toolbar">
+      <h1>Quotes</h1>
+      <label>
+        Page size
+        <input
+          #sizeInput
+          type="number"
+          [value]="size()"
+          (change)="setSize(sizeInput.value); sizeInput.value = size().toString()"
+          data-testid="size"
+        />
+      </label>
+    </header>
+
+    @switch (listState()) {
+      @case ('loading') {
+        <p class="status" data-testid="list-loading">Loading quotes…</p>
+      }
+      @case ('error') {
+        <p class="status error" role="alert" data-testid="list-error">{{ listErrorText() }}</p>
+      }
+      @case ('empty') {
+        <p class="status" data-testid="list-empty">No quotes yet.</p>
+      }
+      @case ('ready') {
+        <ul data-testid="list">
+          @for (quote of listData()?.items ?? []; track quote.id) {
+            <li>
+              <button
+                type="button"
+                [class.selected]="quote.id === selectedId()"
+                (click)="select(quote.id)"
+              >
+                <span class="text">“{{ quote.text }}”</span>
+                <span class="author">— {{ quote.author }}</span>
+              </button>
+            </li>
+          } @empty {
+            <li class="status" data-testid="page-empty">No quotes on this page.</li>
+          }
+        </ul>
+      }
+    }
+
+    @if (listState() !== 'error') {
+      <nav class="pager" data-testid="pager">
+        <button type="button" (click)="prev()" [disabled]="page() <= 1" data-testid="prev">
+          Prev
+        </button>
+        <span data-testid="page-label">Page {{ page() }} of {{ totalPages() }}</span>
+        <button type="button" (click)="next()" [disabled]="!canGoNext()" data-testid="next">
+          Next
+        </button>
+      </nav>
+    }
+  </section>
+
+  <section class="detail" aria-label="Quote detail" data-testid="detail">
+    @if (selectedId() === null) {
+      <p class="status">Select a quote.</p>
+    } @else if (detailLoading()) {
+      <p class="status" data-testid="detail-loading">Loading quote {{ selectedId() }}…</p>
+    } @else if (detailError()) {
+      <p class="status error" role="alert" data-testid="detail-error">{{ detailErrorText() }}</p>
+    } @else if (detail(); as q) {
+      <article data-testid="detail-quote">
+        <blockquote>“{{ q.text }}”</blockquote>
+        <p class="author">— {{ q.author }}</p>
+        <dl>
+          <dt>Id</dt>
+          <dd>{{ q.id }}</dd>
+          <dt>Created</dt>
+          <dd>{{ q.createdAt | date: 'medium' }}</dd>
+          <dt>Owner</dt>
+          <dd>{{ q.ownerId }}</dd>
+        </dl>
+      </article>
+    }
+  </section>
+</main>
