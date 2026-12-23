@@ -2,6 +2,7 @@ import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { errorInterceptor } from '../http/error.interceptor';
 import { QuotesService } from '../quotes/quotes.service';
 import { authInterceptor } from './auth.interceptor';
 import { AuthService } from './auth.service';
@@ -47,7 +48,7 @@ describe('LoginForm', () => {
       imports: [LoginForm],
       providers: [
         provideZonelessChangeDetection(),
-        provideHttpClient(withInterceptors([authInterceptor])),
+        provideHttpClient(withInterceptors([errorInterceptor, authInterceptor])),
         provideHttpClientTesting(),
       ],
     });
@@ -155,7 +156,7 @@ describe('LoginForm', () => {
 
     expect(auth.token()).toBeNull();
     expect(el('login-form')).not.toBeNull();
-    expect(text('login-error')).toBe('401: Wrong email or password.');
+    expect(text('login-error')).toBe('Wrong email or password.');
     expect(el('login-error')!.getAttribute('role')).toBe('alert');
     expect(text('login-status')).toBe('');
     expect(el<HTMLInputElement>('login-email')!.value).toBe('ada@example.com');
@@ -172,7 +173,7 @@ describe('LoginForm', () => {
     );
     await settle();
 
-    expect(text('login-error')).toBe('400: Email and password are required.');
+    expect(text('login-error')).toBe('Email and password are required.');
   });
 
   it('sends the Authorization header only after login, and never on the login request', async () => {

@@ -4,6 +4,7 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { authInterceptor } from '../auth/auth.interceptor';
 import { AuthService } from '../auth/auth.service';
+import { errorInterceptor } from '../http/error.interceptor';
 import { QuoteDetail } from './quote.models';
 import { QuoteForm } from './quote-form';
 
@@ -41,7 +42,7 @@ describe('QuoteForm', () => {
       imports: [QuoteForm],
       providers: [
         provideZonelessChangeDetection(),
-        provideHttpClient(withInterceptors([authInterceptor])),
+        provideHttpClient(withInterceptors([errorInterceptor, authInterceptor])),
         provideHttpClientTesting(),
       ],
     });
@@ -254,7 +255,7 @@ describe('QuoteForm', () => {
     expect(el('quote-server-error')).toBeNull();
   });
 
-  it('400: shows the status and the API message from errors.quote, keeps the typed values', async () => {
+  it('400: shows the API message from errors.quote, keeps the typed values', async () => {
     type('author', 'Ada');
     type('text', 'Hello');
     await submit();
@@ -269,7 +270,7 @@ describe('QuoteForm', () => {
     );
     await settle();
 
-    expect(text('quote-server-error')).toBe('400: Author must be between 1 and 200 characters.');
+    expect(text('quote-server-error')).toBe('Author must be between 1 and 200 characters.');
     expect(el('quote-server-error')!.getAttribute('role')).toBe('alert');
     expect(el<HTMLInputElement>('author')!.value).toBe('Ada');
     expect(el<HTMLTextAreaElement>('text')!.value).toBe('Hello');
@@ -286,7 +287,7 @@ describe('QuoteForm', () => {
     req.flush(null, { status: 401, statusText: 'Unauthorized' });
     await settle();
 
-    expect(text('quote-server-error')).toBe('401: Unauthorized Log in, then save again.');
+    expect(text('quote-server-error')).toBe('You are not logged in. Log in, then save again.');
   });
 
   it('401 on save after login: clears the token and keeps the typed quote', async () => {
@@ -313,10 +314,10 @@ describe('QuoteForm', () => {
     expect(auth.isLoggedIn()).toBe(false);
     expect(el<HTMLInputElement>('author')!.value).toBe('Ada');
     expect(el<HTMLTextAreaElement>('text')!.value).toBe('Hello');
-    expect(text('quote-server-error')).toContain('401');
+    expect(text('quote-server-error')).toBe('You are not logged in. Log in, then save again.');
   });
 
-  it('403: shows the status even with no body', async () => {
+  it('403: shows a friendly message even with no body', async () => {
     type('author', 'Ada');
     type('text', 'Hello');
     await submit();
@@ -324,7 +325,7 @@ describe('QuoteForm', () => {
     http.expectOne('/api/quotes').flush(null, { status: 403, statusText: 'Forbidden' });
     await settle();
 
-    expect(text('quote-server-error')).toBe('403: Forbidden');
+    expect(text('quote-server-error')).toBe('You are not allowed to do this.');
     expect(el<HTMLInputElement>('author')!.value).toBe('Ada');
   });
 });

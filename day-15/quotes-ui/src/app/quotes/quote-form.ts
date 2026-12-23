@@ -11,7 +11,8 @@ import {
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AuthService } from '../auth/auth.service';
 import { notBlank } from '../forms/validators';
-import { QuotesService, formatLoadError, toLoadError } from './quotes.service';
+import { AppError } from '../http/error.interceptor';
+import { QuotesService } from './quotes.service';
 
 /** Same limits as Quote.Create in the API. Lengths are counted BEFORE trimming, like the API. */
 export const AUTHOR_MAX = 200;
@@ -87,15 +88,14 @@ export class QuoteForm {
         this.submitted.set(false);
         this.saved.set(true);
       },
-      error: (err: unknown) => {
+      error: (err: AppError) => {
         this.saving.set(false);
         // What the user typed stays in the form.
-        const e = toLoadError(err);
-        if (e.status === 401) {
+        if (err.status === 401) {
           this.auth.clearToken(); // shows the login form again
-          this.serverError.set(`${formatLoadError(e)} Log in, then save again.`);
+          this.serverError.set(`${err.message} Log in, then save again.`);
         } else {
-          this.serverError.set(formatLoadError(e));
+          this.serverError.set(err.message);
         }
       },
     });

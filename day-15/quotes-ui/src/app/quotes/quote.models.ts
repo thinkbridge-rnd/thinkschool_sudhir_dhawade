@@ -37,10 +37,4 @@ export interface ValidationProblem {
   errors?: Record<string, string[]>;
 }
 
-/** What the UI shows for a failed request. status 0 = network failure (no response). */
-export interface LoadError {
-  status: number;
-  messages: string[];
-}
-
 export type ListState = 'loading' | 'error' | 'empty' | 'ready';

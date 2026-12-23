@@ -11,9 +11,10 @@ import {
 } from '@angular/forms/signals';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
+import { AppError } from '../http/error.interceptor';
 import { AUTHOR_MAX, TEXT_MAX } from './quote-form';
 import { CreateQuoteRequest } from './quote.models';
-import { QuotesService, formatLoadError, toLoadError } from './quotes.service';
+import { QuotesService } from './quotes.service';
 
 const emptyQuote = (): CreateQuoteRequest => ({ author: '', text: '' });
 
@@ -80,24 +81,26 @@ export class QuoteSignalForm {
     return '';
   });
 
-  /** Never rejects: [formRoot] does not handle a rejected submit. */
+  /** A failed request never rejects: [formRoot] does not handle a rejected submit. */
   private async save(): Promise<void> {
     this.clearMessages();
+    const { author, text } = this.model();
     try {
-      const { author, text } = this.model();
+      // Only the request is in here, so every error caught below comes from errorInterceptor.
       await firstValueFrom(this.quotes.create({ author, text }));
-      this.form().reset(emptyQuote());
-      this.saved.set(true);
     } catch (err: unknown) {
       // What the user typed stays in the form.
-      const e = toLoadError(err);
+      const e = err as AppError;
       if (e.status === 401) {
         this.auth.clearToken(); // shows the login form again
-        this.serverError.set(`${formatLoadError(e)} Log in, then save again.`);
+        this.serverError.set(`${e.message} Log in, then save again.`);
       } else {
-        this.serverError.set(formatLoadError(e));
+        this.serverError.set(e.message);
       }
+      return;
     }
+    this.form().reset(emptyQuote());
+    this.saved.set(true);
   }
 
   private clearMessages(): void {

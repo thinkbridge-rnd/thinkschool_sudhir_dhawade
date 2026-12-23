@@ -1,10 +1,11 @@
-import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { API_BASE_URL } from '../../environments/api.config';
+import { AppError, errorInterceptor } from '../http/error.interceptor';
 import { PagedResult, QuoteListItem } from './quote.models';
-import { QuotesService, formatLoadError, toLoadError } from './quotes.service';
+import { QuotesService } from './quotes.service';
 
 describe('QuotesService', () => {
   let service: QuotesService;
@@ -56,40 +57,58 @@ describe('QuotesService', () => {
   });
 });
 
-describe('toLoadError', () => {
-  it('flattens ValidationProblem errors with the status', () => {
-    const err = new HttpErrorResponse({
-      status: 400,
-      error: {
-        title: 'One or more validation errors occurred.',
-        status: 400,
-        errors: { size: ['Size must be between 1 and 100.'] },
-      },
+describe('errorInterceptor', () => {
+  /** Sends one GET, answers it with this failure, and returns the error the caller gets. */
+  function failWith(body: object | null, status: number, statusText: string): AppError | undefined {
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        provideHttpClient(withInterceptors([errorInterceptor])),
+        provideHttpClientTesting(),
+      ],
     });
-    expect(formatLoadError(toLoadError(err))).toBe('400: Size must be between 1 and 100.');
+    let error: AppError | undefined;
+    TestBed.inject(QuotesService)
+      .get(1)
+      .subscribe({ error: (e: AppError) => (error = e) });
+
+    const req = TestBed.inject(HttpTestingController).expectOne('/api/quotes/1');
+    if (status === 0) req.error(new ProgressEvent('error'));
+    else req.flush(body, { status, statusText });
+    return error;
+  }
+
+  it('flattens ValidationProblem errors with the status', () => {
+    const body = {
+      title: 'One or more validation errors occurred.',
+      status: 400,
+      errors: { size: ['Size must be between 1 and 100.'] },
+    };
+    expect(failWith(body, 400, 'Bad Request')).toEqual({
+      status: 400,
+      message: 'Size must be between 1 and 100.',
+    });
   });
 
   it('falls back to the title when errors is empty', () => {
-    const err = new HttpErrorResponse({ status: 400, error: { title: 'Bad thing', errors: {} } });
-    expect(toLoadError(err)).toEqual({ status: 400, messages: ['Bad thing'] });
+    expect(failWith({ title: 'Bad thing', errors: {} }, 400, 'Bad Request')).toEqual({
+      status: 400,
+      message: 'Bad thing',
+    });
   });
 
   it('handles a 404 with no body', () => {
-    const err = new HttpErrorResponse({ status: 404, error: null });
-    expect(formatLoadError(toLoadError(err))).toBe('404: Not found.');
+    expect(failWith(null, 404, 'Not Found')).toEqual({ status: 404, message: 'Not found.' });
   });
 
   it('reports a network failure as status 0', () => {
-    const err = new HttpErrorResponse({ status: 0, error: new ProgressEvent('error') });
-    expect(toLoadError(err).status).toBe(0);
+    expect(failWith(null, 0, '')?.status).toBe(0);
   });
 
-  it('keeps the status text for other failures', () => {
-    const err = new HttpErrorResponse({
+  it('shows a friendly message for a server failure', () => {
+    expect(failWith(null, 500, 'Internal Server Error')).toEqual({
       status: 500,
-      statusText: 'Internal Server Error',
-      error: null,
+      message: 'The server had a problem. Please try again later.',
     });
-    expect(formatLoadError(toLoadError(err))).toBe('500: Internal Server Error');
   });
 });

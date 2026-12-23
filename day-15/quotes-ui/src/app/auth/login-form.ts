@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { notBlank } from '../forms/validators';
-import { formatLoadError, toLoadError } from '../quotes/quotes.service';
+import { AppError } from '../http/error.interceptor';
 import { AuthService } from './auth.service';
 
 type Field = 'email' | 'password';
@@ -73,13 +73,10 @@ export class LoginForm {
         // Move focus to "Logged in" so it doesn't fall back to <body>. Only here, never on load.
         afterNextRender(() => this.status().nativeElement.focus(), { injector: this.injector });
       },
-      error: (err: unknown) => {
+      error: (err: AppError) => {
         this.loggingIn.set(false);
-        const e = toLoadError(err);
-        // 401 has no body: say what it means instead of a bare "Unauthorized".
-        this.serverError.set(
-          e.status === 401 ? '401: Wrong email or password.' : formatLoadError(e),
-        );
+        // Here a 401 means wrong credentials, not "You are not logged in."
+        this.serverError.set(err.status === 401 ? 'Wrong email or password.' : err.message);
       },
     });
   }

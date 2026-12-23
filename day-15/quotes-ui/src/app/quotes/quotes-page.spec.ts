@@ -1,4 +1,4 @@
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import {
   HttpTestingController,
   TestRequest,
@@ -6,6 +6,7 @@ import {
 } from '@angular/common/http/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { errorInterceptor } from '../http/error.interceptor';
 import { PagedResult, QuoteDetail, QuoteListItem } from './quote.models';
 import { QuotesPage } from './quotes-page';
 
@@ -51,7 +52,7 @@ describe('QuotesPage', () => {
       imports: [QuotesPage],
       providers: [
         provideZonelessChangeDetection(),
-        provideHttpClient(),
+        provideHttpClient(withInterceptors([errorInterceptor])),
         provideHttpClientTesting(),
       ],
     });
@@ -94,7 +95,7 @@ describe('QuotesPage', () => {
     await settle();
 
     expect(page.listState()).toBe('error');
-    expect(text('list-error')).toBe('400: Size must be between 1 and 100.');
+    expect(text('list-error')).toBe('Size must be between 1 and 100.');
 
     page.setSize('20');
     await settle();
@@ -111,7 +112,7 @@ describe('QuotesPage', () => {
     await settle();
 
     expect(page.listState()).toBe('error');
-    expect(text('list-error')).toBe('0: Network error: could not reach the API.');
+    expect(text('list-error')).toBe('Network error: could not reach the API.');
   });
 
   it('shows the empty state and never "Page 1 of 0"', async () => {
@@ -194,7 +195,7 @@ describe('QuotesPage', () => {
 
       expect(page.size()).toBe(0);
       expect(page.totalPages()).toBe(1);
-      expect(text('list-error')).toBe('400: Size must be between 1 and 100.');
+      expect(text('list-error')).toBe('Size must be between 1 and 100.');
       expect(el('pager')).toBeNull();
       expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('NaN');
     });
@@ -210,7 +211,7 @@ describe('QuotesPage', () => {
       expectList(1, -5).flush(sizeProblem, badRequest);
       await settle();
 
-      expect(text('list-error')).toBe('400: Size must be between 1 and 100.');
+      expect(text('list-error')).toBe('Size must be between 1 and 100.');
     });
 
     it('empty box is ignored: no request, size unchanged, box shows the size again', async () => {
@@ -228,7 +229,7 @@ describe('QuotesPage', () => {
       expectList(1, 500).flush(sizeProblem, badRequest);
       await settle();
 
-      expect(text('list-error')).toBe('400: Size must be between 1 and 100.');
+      expect(text('list-error')).toBe('Size must be between 1 and 100.');
       expect(page.canGoNext()).toBe(false);
       expect(el('next')).toBeNull();
 
@@ -302,7 +303,7 @@ describe('QuotesPage', () => {
     await settle();
 
     expect(page.detail()).toBeNull();
-    expect(text('detail-error')).toBe('404: Not found.');
+    expect(text('detail-error')).toBe('Not found.');
 
     page.select(3);
     await settle();

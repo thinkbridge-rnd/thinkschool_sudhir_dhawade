@@ -1,10 +1,11 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { LoadError, ListState, PagedResult, QuoteDetail, QuoteListItem } from './quote.models';
+import { ListState, PagedResult, QuoteDetail, QuoteListItem } from './quote.models';
 import { LoginForm } from '../auth/login-form';
+import { AppError } from '../http/error.interceptor';
 import { QuoteForm } from './quote-form';
 import { QuoteSignalForm } from './quote-signal-form';
-import { QuotesService, formatLoadError, toLoadError } from './quotes.service';
+import { QuotesService } from './quotes.service';
 
 @Component({
   selector: 'app-quotes-page',
@@ -19,13 +20,13 @@ export class QuotesPage {
   readonly page = signal(1);
   readonly size = signal(10);
   readonly listLoading = signal(false);
-  readonly listError = signal<LoadError | null>(null);
+  readonly listError = signal<AppError | null>(null);
   readonly listData = signal<PagedResult<QuoteListItem> | null>(null);
 
   // ---- detail state ----
   readonly selectedId = signal<number | null>(null);
   readonly detailLoading = signal(false);
-  readonly detailError = signal<LoadError | null>(null);
+  readonly detailError = signal<AppError | null>(null);
   readonly detail = signal<QuoteDetail | null>(null);
 
   // ---- derived ----
@@ -50,14 +51,8 @@ export class QuotesPage {
   readonly canGoNext = computed(
     () => this.listState() !== 'error' && this.page() < this.totalPages(),
   );
-  readonly listErrorText = computed(() => {
-    const e = this.listError();
-    return e ? formatLoadError(e) : '';
-  });
-  readonly detailErrorText = computed(() => {
-    const e = this.detailError();
-    return e ? formatLoadError(e) : '';
-  });
+  readonly listErrorText = computed(() => this.listError()?.message ?? '');
+  readonly detailErrorText = computed(() => this.detailError()?.message ?? '');
 
   // Reload the list whenever page or size changes.
   // onCleanup unsubscribes the previous request, so a slow older page can never overwrite a newer one.
@@ -72,9 +67,9 @@ export class QuotesPage {
           this.listData.set(data);
           this.listLoading.set(false);
         },
-        error: (err: unknown) => {
+        error: (err: AppError) => {
           this.listData.set(null);
-          this.listError.set(toLoadError(err));
+          this.listError.set(err);
           this.listLoading.set(false);
         },
       });
@@ -102,8 +97,8 @@ export class QuotesPage {
           this.detail.set(q);
           this.detailLoading.set(false);
         },
-        error: (err: unknown) => {
-          this.detailError.set(toLoadError(err));
+        error: (err: AppError) => {
+          this.detailError.set(err);
           this.detailLoading.set(false);
         },
       });
