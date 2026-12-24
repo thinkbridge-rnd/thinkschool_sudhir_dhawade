@@ -14,10 +14,6 @@
       </label>
     </header>
 
-    <app-login-form />
-    <app-quote-form />
-    <app-quote-signal-form />
-
     @switch (listState()) {
       @case ('loading') {
         <p class="status" data-testid="list-loading">Loading quotes…</p>
@@ -32,14 +28,10 @@
         <ul data-testid="list">
           @for (quote of listData()?.items ?? []; track quote.id) {
             <li>
-              <button
-                type="button"
-                [class.selected]="quote.id === selectedId()"
-                (click)="select(quote.id)"
-              >
+              <a [routerLink]="['/quotes', quote.id]">
                 <span class="text">“{{ quote.text }}”</span>
                 <span class="author">— {{ quote.author }}</span>
-              </button>
+              </a>
             </li>
           } @empty {
             <li class="status" data-testid="page-empty">No quotes on this page.</li>
@@ -58,29 +50,6 @@
           Next
         </button>
       </nav>
-    }
-  </section>
-
-  <section class="detail" aria-label="Quote detail" data-testid="detail">
-    @if (selectedId() === null) {
-      <p class="status">Select a quote.</p>
-    } @else if (detailLoading()) {
-      <p class="status" data-testid="detail-loading">Loading quote {{ selectedId() }}…</p>
-    } @else if (detailError()) {
-      <p class="status error" role="alert" data-testid="detail-error">{{ detailErrorText() }}</p>
-    } @else if (detail(); as q) {
-      <article data-testid="detail-quote">
-        <blockquote>“{{ q.text }}”</blockquote>
-        <p class="author">— {{ q.author }}</p>
-        <dl>
-          <dt>Id</dt>
-          <dd>{{ q.id }}</dd>
-          <dt>Created</dt>
-          <dd>{{ q.createdAt | date: 'medium' }}</dd>
-          <dt>Owner</dt>
-          <dd>{{ q.ownerId }}</dd>
-        </dl>
-      </article>
     }
   </section>
 </main>

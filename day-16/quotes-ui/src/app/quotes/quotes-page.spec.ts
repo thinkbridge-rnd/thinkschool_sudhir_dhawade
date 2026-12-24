@@ -6,8 +6,9 @@ import {
 } from '@angular/common/http/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { errorInterceptor } from '../http/error.interceptor';
-import { PagedResult, QuoteDetail, QuoteListItem } from './quote.models';
+import { PagedResult, QuoteListItem } from './quote.models';
 import { QuotesPage } from './quotes-page';
 
 function item(id: number): QuoteListItem {
@@ -26,10 +27,6 @@ function pageOf(
   ids: number[],
 ): PagedResult<QuoteListItem> {
   return { page, size, totalCount, items: ids.map(item) };
-}
-
-function detailOf(id: number): QuoteDetail {
-  return { ...item(id), isDeleted: false, ownerId: 'perf-seed' };
 }
 
 describe('QuotesPage', () => {
@@ -52,6 +49,7 @@ describe('QuotesPage', () => {
       imports: [QuotesPage],
       providers: [
         provideZonelessChangeDetection(),
+        provideRouter([]),
         provideHttpClient(withInterceptors([errorInterceptor])),
         provideHttpClientTesting(),
       ],
@@ -278,61 +276,6 @@ describe('QuotesPage', () => {
       // No request ever went out with page=NaN.
       http.expectNone((r) => r.urlWithParams.includes('NaN'));
     });
-  });
-
-  it('shows the detail of the selected quote', async () => {
-    expectList(1, 10).flush(pageOf(1, 10, 1, [3]));
-    await settle();
-
-    el('list')!.querySelector('button')!.click();
-    await settle();
-    expect(el('detail-loading')).not.toBeNull();
-
-    http.expectOne('/api/quotes/3').flush(detailOf(3));
-    await settle();
-
-    expect(text('detail-quote')).toContain('text 3');
-    expect(text('detail-quote')).toContain('perf-seed');
-  });
-
-  it('shows 404 for a missing or soft-deleted quote, and clears it on the next good one', async () => {
-    expectList(1, 10).flush(pageOf(1, 10, 0, []));
-    page.select(99);
-    await settle();
-    http.expectOne('/api/quotes/99').flush(null, { status: 404, statusText: 'Not Found' });
-    await settle();
-
-    expect(page.detail()).toBeNull();
-    expect(text('detail-error')).toBe('Not found.');
-
-    page.select(3);
-    await settle();
-    http.expectOne('/api/quotes/3').flush(detailOf(3));
-    await settle();
-
-    expect(el('detail-error')).toBeNull();
-    expect(page.detail()?.id).toBe(3);
-  });
-
-  it('race: click 3 then 4 fast; 3 answering last must not win', async () => {
-    expectList(1, 10).flush(pageOf(1, 10, 2, [3, 4]));
-    await settle();
-
-    page.select(3);
-    await settle();
-    const req3 = http.expectOne('/api/quotes/3');
-    page.select(4);
-    await settle();
-    const req4 = http.expectOne('/api/quotes/4');
-
-    req4.flush(detailOf(4));
-    // Quote 3 "arrives last". Its subscription was dropped when the id changed,
-    // so HttpClient cancelled it and its answer can no longer reach the component.
-    expect(req3.cancelled).toBe(true);
-    await settle();
-
-    expect(page.detail()?.id).toBe(4);
-    expect(text('detail-quote')).toContain('text 4');
   });
 
   it('race: fast page changes; the older page answering last must not win', async () => {

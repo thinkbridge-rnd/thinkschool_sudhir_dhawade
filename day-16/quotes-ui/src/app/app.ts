@@ -1,9 +1,13 @@
-import { Component } from '@angular/core';
-import { QuotesPage } from './quotes/quotes-page';
+import { Component, inject } from '@angular/core';
+import { RouterLink, RouterOutlet } from '@angular/router';
+import { AuthService } from './auth/auth.service';
 
 @Component({
   selector: 'app-root',
-  imports: [QuotesPage],
-  template: '<app-quotes-page />',
+  imports: [RouterLink, RouterOutlet],
+  templateUrl: './app.html',
+  styleUrl: './app.css',
 })
-export class App {}
+export class App {
+  readonly isLoggedIn = inject(AuthService).isLoggedIn;
+}

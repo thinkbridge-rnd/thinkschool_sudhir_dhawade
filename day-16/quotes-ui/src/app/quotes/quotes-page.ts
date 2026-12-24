@@ -1,15 +1,12 @@
-import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { ListState, PagedResult, QuoteDetail, QuoteListItem } from './quote.models';
-import { LoginForm } from '../auth/login-form';
+import { RouterLink } from '@angular/router';
+import { ListState, PagedResult, QuoteListItem } from './quote.models';
 import { AppError } from '../http/error.interceptor';
-import { QuoteForm } from './quote-form';
-import { QuoteSignalForm } from './quote-signal-form';
 import { QuotesService } from './quotes.service';
 
 @Component({
   selector: 'app-quotes-page',
-  imports: [DatePipe, LoginForm, QuoteForm, QuoteSignalForm],
+  imports: [RouterLink],
   templateUrl: './quotes-page.html',
   styleUrl: './quotes-page.css',
 })
@@ -22,12 +19,6 @@ export class QuotesPage {
   readonly listLoading = signal(false);
   readonly listError = signal<AppError | null>(null);
   readonly listData = signal<PagedResult<QuoteListItem> | null>(null);
-
-  // ---- detail state ----
-  readonly selectedId = signal<number | null>(null);
-  readonly detailLoading = signal(false);
-  readonly detailError = signal<AppError | null>(null);
-  readonly detail = signal<QuoteDetail | null>(null);
 
   // ---- derived ----
   readonly totalCount = computed(() => this.listData()?.totalCount ?? 0);
@@ -52,7 +43,6 @@ export class QuotesPage {
     () => this.listState() !== 'error' && this.page() < this.totalPages(),
   );
   readonly listErrorText = computed(() => this.listError()?.message ?? '');
-  readonly detailErrorText = computed(() => this.detailError()?.message ?? '');
 
   // Reload the list whenever page or size changes.
   // onCleanup unsubscribes the previous request, so a slow older page can never overwrite a newer one.
@@ -76,39 +66,6 @@ export class QuotesPage {
     });
     onCleanup(() => sub.unsubscribe());
   });
-
-  // Reload the detail whenever the selected id changes. Same cancel-the-previous rule.
-  private readonly detailLoader = effect((onCleanup) => {
-    const id = this.selectedId();
-    if (id === null) {
-      untracked(() => {
-        this.detail.set(null);
-        this.detailError.set(null);
-        this.detailLoading.set(false);
-      });
-      return;
-    }
-    const sub = untracked(() => {
-      this.detailLoading.set(true);
-      this.detailError.set(null);
-      this.detail.set(null);
-      return this.quotes.get(id).subscribe({
-        next: (q) => {
-          this.detail.set(q);
-          this.detailLoading.set(false);
-        },
-        error: (err: AppError) => {
-          this.detailError.set(err);
-          this.detailLoading.set(false);
-        },
-      });
-    });
-    onCleanup(() => sub.unsubscribe());
-  });
-
-  select(id: number): void {
-    this.selectedId.set(id);
-  }
 
   prev(): void {
     this.page.update((p) => Math.max(1, p - 1));
