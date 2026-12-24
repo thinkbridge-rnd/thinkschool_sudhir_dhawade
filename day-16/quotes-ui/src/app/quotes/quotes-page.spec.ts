@@ -10,6 +10,7 @@ import { provideRouter } from '@angular/router';
 import { errorInterceptor } from '../http/error.interceptor';
 import { PagedResult, QuoteListItem } from './quote.models';
 import { QuotesPage } from './quotes-page';
+import { QuotesStore } from './quotes-store';
 
 function item(id: number): QuoteListItem {
   return {
@@ -31,7 +32,7 @@ function pageOf(
 
 describe('QuotesPage', () => {
   let fixture: ComponentFixture<QuotesPage>;
-  let page: QuotesPage;
+  let page: QuotesStore;
   let http: HttpTestingController;
 
   /** Runs effects and re-renders (zoneless: nothing happens until we ask). */
@@ -56,7 +57,7 @@ describe('QuotesPage', () => {
     });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(QuotesPage);
-    page = fixture.componentInstance;
+    page = TestBed.inject(QuotesStore);
     await settle();
   });
 
@@ -100,7 +101,7 @@ describe('QuotesPage', () => {
     expectList(1, 20).flush(pageOf(1, 20, 1, [1]));
     await settle();
 
-    expect(page.listError()).toBeNull();
+    expect(page.error()).toBeNull();
     expect(el('list-error')).toBeNull();
     expect(page.listState()).toBe('ready');
   });
@@ -199,9 +200,10 @@ describe('QuotesPage', () => {
     });
 
     it('size 0 with a non-zero totalCount never gives Infinity', () => {
-      page.size.set(0);
+      page.setSize('0');
       expect(page.totalCount()).toBe(25);
       expect(page.totalPages()).toBe(1);
+      expectList(1, 0).flush(sizeProblem, badRequest);
     });
 
     it('negative size: sends -5 and shows the API 400', async () => {
@@ -294,7 +296,7 @@ describe('QuotesPage', () => {
     await settle();
 
     expect(page.page()).toBe(3);
-    expect(page.listData()?.page).toBe(3);
+    expect(page.data()?.page).toBe(3);
     expect(text('list')).toContain('text 31');
   });
 });
