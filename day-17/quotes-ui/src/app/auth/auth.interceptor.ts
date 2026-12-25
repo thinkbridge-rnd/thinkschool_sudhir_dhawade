@@ -15,5 +15,10 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const isApi = req.url === apiBase || req.url.startsWith(`${apiBase}/`);
   if (!token || !isApi || req.url === auth.loginUrl) return next(req);
 
-  return next(req.clone({ setHeaders: { Authorization: `Bearer ${token}` } }));
+  // Static Web Apps can overwrite Authorization on its way to the linked proxy, so the proxy reads
+  // the user's token from X-User-Authorization. Authorization is for local dev (no proxy there).
+  const bearer = `Bearer ${token}`;
+  return next(
+    req.clone({ setHeaders: { Authorization: bearer, 'X-User-Authorization': bearer } }),
+  );
 };
