@@ -1,0 +1,6 @@
+// Saved in Application Insights (Logs) as the function EndpointLatency.
+// Request count and p50/p99 latency (ms) per endpoint over the last 30 minutes, slowest p99 first.
+requests
+| where timestamp > ago(30m)
+| summarize count(), p50=percentile(duration, 50), p99=percentile(duration, 99) by name
+| order by p99 desc

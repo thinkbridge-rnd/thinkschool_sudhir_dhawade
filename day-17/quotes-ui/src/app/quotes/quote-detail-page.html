@@ -1,0 +1,24 @@
+<main class="detail" aria-label="Quote detail" data-testid="detail">
+  <p><a routerLink="/quotes" data-testid="back">Back to the list</a></p>
+
+  @if (quoteId() === null) {
+    <p class="status error" role="alert" data-testid="detail-invalid">Not a valid quote id.</p>
+  } @else if (detailLoading()) {
+    <p class="status" data-testid="detail-loading">Loading quote {{ quoteId() }}…</p>
+  } @else if (detailError()) {
+    <p class="status error" role="alert" data-testid="detail-error">{{ detailErrorText() }}</p>
+  } @else if (detail(); as q) {
+    <article data-testid="detail-quote">
+      <blockquote>“{{ q.text }}”</blockquote>
+      <p class="author">— {{ q.author }}</p>
+      <dl>
+        <dt>Id</dt>
+        <dd>{{ q.id }}</dd>
+        <dt>Created</dt>
+        <dd>{{ q.createdAt | date: 'medium' }}</dd>
+        <dt>Owner</dt>
+        <dd>{{ q.ownerId }}</dd>
+      </dl>
+    </article>
+  }
+</main>

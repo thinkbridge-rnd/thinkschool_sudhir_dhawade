@@ -1,0 +1,47 @@
+.layout {
+  padding: 1.5rem;
+  font-family: system-ui, sans-serif;
+}
+.toolbar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.toolbar input {
+  width: 5rem;
+  margin-left: 0.5rem;
+}
+ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+li a {
+  display: block;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  margin-bottom: 0.4rem;
+  background: #fff;
+  color: inherit;
+  text-decoration: none;
+}
+.author {
+  color: #555;
+  display: block;
+  font-size: 0.9em;
+}
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+.status {
+  color: #555;
+}
+.error {
+  color: #b00020;
+  font-weight: 600;
+}

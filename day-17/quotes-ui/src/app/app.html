@@ -1,0 +1,16 @@
+<header class="site-header">
+  <a class="button" routerLink="/quotes" data-testid="nav-quotes">Quotes</a>
+  <nav class="actions">
+    <a class="button" routerLink="/quotes/new" data-testid="nav-add">Add quote</a>
+    @if (isLoggedIn()) {
+      <span data-testid="nav-logged-in">Logged in</span>
+    } @else {
+      <a class="button" routerLink="/login" data-testid="nav-login">Log in</a>
+    }
+  </nav>
+</header>
+
+<!-- Each page brings its own <main>. -->
+<div class="page">
+  <router-outlet />
+</div>
