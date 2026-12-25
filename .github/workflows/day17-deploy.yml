@@ -1,0 +1,113 @@
+name: Day 17 deploy
+
+# Deploys the proxy and the Angular app. quotes-api itself is deployed with azd.
+on:
+  push:
+    branches: [main, day-17/deploy-swa]
+    paths: ['day-17/**', '.github/workflows/day17-deploy.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: day17-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  FUNCTION_APP: func-quotes-proxy-sudhir
+  STATIC_WEB_APP: swa-quotes-sudhir
+  RESOURCE_GROUP: rg-thinkschool-sudhir
+
+jobs:
+  test-api:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        project: [Tests.Domain, Quotes.Tests.Unit, Quotes.Tests.Integration]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.x'
+      - run: dotnet test day-17/QuotesApi/${{ matrix.project }}
+
+  build-proxy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.x'
+      - run: dotnet test day-17/quotes-proxy.Tests
+      - run: dotnet publish day-17/quotes-proxy -c Release -o proxy
+      - uses: actions/upload-artifact@v4
+        with:
+          name: proxy
+          path: proxy
+          include-hidden-files: true # .azurefunctions is required at runtime
+
+  build-ui:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: day-17/quotes-ui
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: day-17/quotes-ui/package-lock.json
+      - run: npm ci
+      - run: npx ng test --watch=false
+      - run: npx ng build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ui
+          path: day-17/quotes-ui/dist/quotes-ui/browser
+
+  deploy:
+    needs: [test-api, build-proxy, build-ui]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # sign in to Azure with GitHub's identity, no stored password
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: proxy
+          path: proxy
+      - uses: actions/download-artifact@v4
+        with:
+          name: ui
+          path: ui
+
+      # These three are ids, not secrets: they only work from this repo's allowed branches.
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # The proxy goes first, so a new UI never talks to an old proxy.
+      - uses: Azure/functions-action@v1
+        with:
+          app-name: ${{ env.FUNCTION_APP }}
+          package: proxy
+
+      # Read at run time and masked, so no deploy token is stored in GitHub.
+      - id: swa
+        run: |
+          token=$(az staticwebapp secrets list -n "$STATIC_WEB_APP" -g "$RESOURCE_GROUP" \
+            --query properties.apiKey -o tsv)
+          echo "::add-mask::$token"
+          echo "token=$token" >> "$GITHUB_OUTPUT"
+
+      - uses: Azure/static-web-apps-deploy@v1
+        with:
+          action: upload
+          azure_static_web_apps_api_token: ${{ steps.swa.outputs.token }}
+          app_location: ui
+          skip_app_build: true
+          skip_api_build: true

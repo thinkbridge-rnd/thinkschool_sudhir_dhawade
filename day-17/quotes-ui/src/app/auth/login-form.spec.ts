@@ -189,6 +189,7 @@ describe('LoginForm', () => {
     quotes.create({ author: 'A', text: 'T' }).subscribe();
     const after = http.expectOne('/api/quotes');
     expect(after.request.headers.get('Authorization')).toBe(`Bearer ${TOKEN}`);
+    expect(after.request.headers.get('X-User-Authorization')).toBe(`Bearer ${TOKEN}`);
     after.flush({});
 
     // A login request made while a token exists still carries no header.

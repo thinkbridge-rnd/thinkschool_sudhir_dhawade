@@ -44,7 +44,7 @@ public static class EndpointExtensions
                 totalCount = result.TotalCount,
                 items = result.Items
             });
-        });
+        }).RequireAuthorization("can-read-quotes");
 
         group.MapPost("/", async (
             ClaimsPrincipal user,
@@ -89,7 +89,7 @@ public static class EndpointExtensions
             return quote is null
                 ? Results.NotFound()
                 : Results.Ok(quote);
-        });
+        }).RequireAuthorization("can-read-quotes");
 
         // Soft delete. OwnQuoteHandler runs first: not the owner or not found -> 403. Deleting
         // again also gives 403, because the query filter hides the deleted quote.

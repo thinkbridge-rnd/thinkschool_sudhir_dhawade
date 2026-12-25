@@ -92,8 +92,20 @@ public static class ServiceExtensions
                 o.Backchannel = f.CreateClient(ResilienceExtensions.EntraMetadataClient));
 
         // Our tokens carry the permission in "scope", Entra tokens in "scp"; ScopeClaims handles both.
+        // Reads need the app role "Quotes.Read", which only the proxy's managed identity has.
+        // Missing setting = enforced. Only appsettings.Development.json turns it off.
+        var requireReadRole = configuration.GetValue("Auth:RequireReadRole", true);
+
         services.AddAuthorization(options =>
         {
+            options.AddPolicy("can-read-quotes", p =>
+            {
+                if (requireReadRole)
+                    p.RequireAuthenticatedUser().RequireClaim("roles", "Quotes.Read");
+                else
+                    p.RequireAssertion(_ => true);
+            });
+
             options.AddPolicy("can-edit-quotes",
                 p => p.RequireAuthenticatedUser()
                       .RequireAssertion(ctx => ScopeClaims.HasScope(ctx.User, "quotes.write")));
