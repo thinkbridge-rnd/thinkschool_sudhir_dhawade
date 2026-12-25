@@ -1,0 +1,67 @@
+<main class="layout">
+  <section class="list" aria-label="Quotes">
+    <header class="toolbar">
+      <h1>Quotes</h1>
+      <label>
+        Page size
+        <input
+          #sizeInput
+          type="number"
+          [value]="store.size()"
+          (change)="store.setSize(sizeInput.value); sizeInput.value = store.size().toString()"
+          data-testid="size"
+        />
+      </label>
+    </header>
+
+    @switch (store.listState()) {
+      @case ('loading') {
+        <p class="status" data-testid="list-loading">Loading quotes…</p>
+      }
+      @case ('error') {
+        <p class="status error" role="alert" data-testid="list-error">
+          {{ store.listErrorText() }}
+        </p>
+      }
+      @case ('empty') {
+        <p class="status" data-testid="list-empty">No quotes yet.</p>
+      }
+      @case ('ready') {
+        <ul data-testid="list">
+          @for (quote of store.data()?.items ?? []; track quote.id) {
+            <li>
+              <a [routerLink]="['/quotes', quote.id]">
+                <span class="text">“{{ quote.text }}”</span>
+                <span class="author">— {{ quote.author }}</span>
+              </a>
+            </li>
+          } @empty {
+            <li class="status" data-testid="page-empty">No quotes on this page.</li>
+          }
+        </ul>
+      }
+    }
+
+    @if (store.listState() !== 'error') {
+      <nav class="pager" data-testid="pager">
+        <button
+          type="button"
+          (click)="store.prev()"
+          [disabled]="store.page() <= 1"
+          data-testid="prev"
+        >
+          Prev
+        </button>
+        <span data-testid="page-label">Page {{ store.page() }} of {{ store.totalPages() }}</span>
+        <button
+          type="button"
+          (click)="store.next()"
+          [disabled]="!store.canGoNext()"
+          data-testid="next"
+        >
+          Next
+        </button>
+      </nav>
+    }
+  </section>
+</main>
