@@ -31,6 +31,9 @@ public sealed class IntegrationFactory : WebApplicationFactory<Program>
         builder.UseSetting("KeyVault:Uri", "");
         builder.UseSetting("AzureMonitor:ConnectionString", "");
 
+        // User-secrets hold real Gmail credentials; localhost means no test sends a real email.
+        builder.UseSetting("Email:Host", "localhost");
+
         // Test-only key; the app requires at least 32 characters.
         builder.UseSetting("Jwt:SigningKey", "test-signing-key-at-least-32-characters!!");
 

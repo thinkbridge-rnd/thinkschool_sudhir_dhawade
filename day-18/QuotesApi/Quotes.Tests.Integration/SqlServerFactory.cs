@@ -45,6 +45,9 @@ public sealed class SqlServerFactory : WebApplicationFactory<Program>, IAsyncLif
         builder.UseSetting("KeyVault:Uri", "");
         builder.UseSetting("AzureMonitor:ConnectionString", "");
 
+        // User-secrets hold real Gmail credentials; localhost means no test sends a real email.
+        builder.UseSetting("Email:Host", "localhost");
+
         // Test-only key.
         builder.UseSetting("Jwt:SigningKey", "test-signing-key-at-least-32-characters!!");
 

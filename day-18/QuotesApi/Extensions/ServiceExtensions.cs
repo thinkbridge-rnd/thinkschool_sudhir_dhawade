@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.Net.Http.Headers;
 using QuotesApi.Authorization;
+using QuotesApi.BackgroundJobs;
 using QuotesApi.Data;
 using QuotesApi.Repositories;
 using QuotesApi.Services;
@@ -41,6 +42,11 @@ public static class ServiceExtensions
         services.AddScoped<IQuoteRepository, QuoteRepository>();
         services.AddScoped<ICollectionRepository, CollectionRepository>();
         services.AddScoped<RefreshTokenService>();
+
+        // "Quote created" emails: the request adds to the queue, the hosted service sends.
+        services.AddSingleton<EmailQueue>();
+        services.AddSingleton<EmailSender>();
+        services.AddHostedService<EmailBackgroundService>();
 
         // ValidateOnStart: a missing or too-short signing key stops the app at boot.
         services.AddOptions<JwtOptions>()
