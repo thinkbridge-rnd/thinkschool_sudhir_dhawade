@@ -1,0 +1,68 @@
+using Microsoft.EntityFrameworkCore;
+using QuotesApi.Data;
+using QuotesApi.Models;
+
+namespace QuotesApi.Repositories;
+
+// Soft-deleted quotes are hidden by the global query filter in AppDbContext.
+public class QuoteRepository(
+    AppDbContext db,
+    ILogger<QuoteRepository> logger) : IQuoteRepository
+{
+    public async Task<(List<Quote> Items, int TotalCount)> GetPagedAsync(
+        int page, int size, CancellationToken ct)
+    {
+        var total = await db.Quotes.CountAsync(ct);
+
+        // A fixed order is required for paging, or pages can overlap or skip rows.
+        var items = await db.Quotes
+            .AsNoTracking()
+            .OrderBy(q => q.Id)
+            .Skip((page - 1) * size)
+            .Take(size)
+            .ToListAsync(ct);
+
+        return (items, total);
+    }
+
+    public async Task<Quote?> GetByIdAsync(int id, CancellationToken ct)
+    {
+        // Not tracked: call UpdateAsync to save changes.
+        return await db.Quotes
+            .AsNoTracking()
+            .FirstOrDefaultAsync(q => q.Id == id, ct);
+    }
+
+    public async Task<Quote> AddAsync(Quote quote, CancellationToken ct)
+    {
+        db.Quotes.Add(quote);
+        await db.SaveChangesAsync(ct);
+
+        logger.LogInformation(
+            "Created quote {QuoteId} for user {UserId}", quote.Id, quote.OwnerId);
+
+        return quote;
+    }
+
+    public async Task UpdateAsync(Quote quote, CancellationToken ct)
+    {
+        // The quote is untracked, so Update() attaches it and writes the whole row.
+        db.Quotes.Update(quote);
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task<bool> DeleteAsync(int id, CancellationToken ct)
+    {
+        var quote = await db.Quotes.FirstOrDefaultAsync(q => q.Id == id, ct);
+
+        if (quote is null)
+            return false;
+
+        db.Quotes.Remove(quote);
+        await db.SaveChangesAsync(ct);
+
+        logger.LogInformation("Deleted quote with ID {QuoteId}", id);
+
+        return true;
+    }
+}
