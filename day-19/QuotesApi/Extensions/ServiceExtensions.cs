@@ -1,3 +1,5 @@
+using Azure.Identity;
+using Azure.Messaging.ServiceBus;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
@@ -43,10 +45,17 @@ public static class ServiceExtensions
         services.AddScoped<ICollectionRepository, CollectionRepository>();
         services.AddScoped<RefreshTokenService>();
 
-        // "Quote created" emails: the request adds to the queue, the hosted service sends.
-        services.AddSingleton<EmailQueue>();
+        // "Quote created" events: the request publishes to Service Bus, the worker handles them.
+        // An empty namespace turns both off: the publisher gets no client, the worker isn't added.
         services.AddSingleton<EmailSender>();
-        services.AddHostedService<EmailBackgroundService>();
+        services.AddSingleton<QuoteEventPublisher>();
+        var serviceBusNamespace = configuration["ServiceBus:Namespace"];
+        if (!string.IsNullOrWhiteSpace(serviceBusNamespace))
+        {
+            services.AddSingleton(_ =>
+                new ServiceBusClient(serviceBusNamespace, new DefaultAzureCredential()));
+            services.AddHostedService<QuoteEventsWorker>();
+        }
 
         // ValidateOnStart: a missing or too-short signing key stops the app at boot.
         services.AddOptions<JwtOptions>()

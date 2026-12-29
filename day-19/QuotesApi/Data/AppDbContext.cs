@@ -14,6 +14,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
+    public DbSet<ProcessedMessage> ProcessedMessages => Set<ProcessedMessage>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         // Soft delete: adds WHERE IsDeleted = 0 to every Quotes query.
@@ -28,6 +30,16 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
             // IsDeleted first (every query filters on it), then Author for GROUP BY / lookups.
             quote.HasIndex(q => new { q.IsDeleted, q.Author });
+        });
+
+        modelBuilder.Entity<ProcessedMessage>(processed =>
+        {
+            // The same message is handled once per handler (email, audit).
+            processed.HasKey(p => new { p.MessageId, p.Handler });
+
+            // 128 is Service Bus's own limit for a MessageId.
+            processed.Property(p => p.MessageId).HasMaxLength(128);
+            processed.Property(p => p.Handler).HasMaxLength(50);
         });
 
         modelBuilder.Entity<Collection>(collection =>

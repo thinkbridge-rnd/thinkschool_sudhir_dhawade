@@ -30,6 +30,9 @@ public sealed class CustomWebApplicationFactory : WebApplicationFactory<Program>
         builder.UseSetting("KeyVault:Uri", "");
         builder.UseSetting("AzureMonitor:ConnectionString", "");
 
+        // Turns the Service Bus publisher and worker off.
+        builder.UseSetting("ServiceBus:Namespace", "");
+
         // User-secrets hold real Gmail credentials; localhost means no test sends a real email.
         builder.UseSetting("Email:Host", "localhost");
 

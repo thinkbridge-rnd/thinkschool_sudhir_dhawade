@@ -11,12 +11,11 @@ namespace QuotesApi.Features.Quotes;
 public record CreateQuoteCommand(string Author, string Text, string OwnerId)
     : IRequest<Result<Quote>>;
 
-// Write path: goes through the domain rules in Quote.Create, saves, then queues the email.
+// Write path: goes through the domain rules in Quote.Create, saves, then publishes the event.
 public class CreateQuoteHandler(
     IQuoteRepository repo,
     IClock clock,
-    EmailQueue emailQueue,
-    ILogger<CreateQuoteHandler> logger)
+    QuoteEventPublisher publisher)
     : IRequestHandler<CreateQuoteCommand, Result<Quote>>
 {
     public async Task<Result<Quote>> Handle(CreateQuoteCommand command, CancellationToken ct)
@@ -29,9 +28,8 @@ public class CreateQuoteHandler(
 
         var created = await repo.AddAsync(result.Value!, ct);
 
-        // The quote is already saved, so a full queue only costs the email, not the request.
-        if (!emailQueue.TryAdd(new EmailJob(created.Id, created.Author, created.Text)))
-            logger.LogWarning("Email queue is full. No email for quote {QuoteId}", created.Id);
+        // Logs its own errors and never throws, so a failed publish still returns 201.
+        await publisher.PublishAsync(new QuoteCreatedEvent(created.Id, created.Author, created.Text));
 
         return new Result<Quote>(created, null);
     }
