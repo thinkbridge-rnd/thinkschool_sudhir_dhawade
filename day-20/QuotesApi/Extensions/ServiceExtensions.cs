@@ -45,15 +45,16 @@ public static class ServiceExtensions
         services.AddScoped<ICollectionRepository, CollectionRepository>();
         services.AddScoped<RefreshTokenService>();
 
-        // "Quote created" events: the request publishes to Service Bus, the worker handles them.
-        // An empty namespace turns both off: the publisher gets no client, the worker isn't added.
+        // "Quote created" events: the request saves an outbox row, the relay publishes it to
+        // Service Bus, the worker handles it. An empty namespace turns relay and worker off.
         services.AddSingleton<EmailSender>();
-        services.AddSingleton<QuoteEventPublisher>();
         var serviceBusNamespace = configuration["ServiceBus:Namespace"];
         if (!string.IsNullOrWhiteSpace(serviceBusNamespace))
         {
             services.AddSingleton(_ =>
                 new ServiceBusClient(serviceBusNamespace, new DefaultAzureCredential()));
+            services.AddSingleton<QuoteEventPublisher>();
+            services.AddHostedService<OutboxRelay>();
             services.AddHostedService<QuoteEventsWorker>();
         }
 

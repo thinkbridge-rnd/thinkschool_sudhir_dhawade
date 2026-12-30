@@ -1,5 +1,4 @@
 using MediatR;
-using QuotesApi.BackgroundJobs;
 using QuotesApi.Models;
 using QuotesApi.Repositories;
 using QuotesApi.Services;
@@ -11,11 +10,11 @@ namespace QuotesApi.Features.Quotes;
 public record CreateQuoteCommand(string Author, string Text, string OwnerId)
     : IRequest<Result<Quote>>;
 
-// Write path: goes through the domain rules in Quote.Create, saves, then publishes the event.
+// Write path: goes through the domain rules in Quote.Create, then saves the quote.
+// The repository also saves an outbox row; OutboxRelay publishes the event from it.
 public class CreateQuoteHandler(
     IQuoteRepository repo,
-    IClock clock,
-    QuoteEventPublisher publisher)
+    IClock clock)
     : IRequestHandler<CreateQuoteCommand, Result<Quote>>
 {
     public async Task<Result<Quote>> Handle(CreateQuoteCommand command, CancellationToken ct)
@@ -27,9 +26,6 @@ public class CreateQuoteHandler(
             return result;
 
         var created = await repo.AddAsync(result.Value!, ct);
-
-        // Logs its own errors and never throws, so a failed publish still returns 201.
-        await publisher.PublishAsync(new QuoteCreatedEvent(created.Id, created.Author, created.Text));
 
         return new Result<Quote>(created, null);
     }

@@ -36,6 +36,11 @@ public class QuoteRepository(
     public async Task<Quote> AddAsync(Quote quote, CancellationToken ct)
     {
         db.Quotes.Add(quote);
+
+        // One SaveChanges = one transaction: the quote and its event are saved together or not at
+        // all. The navigation is used because quote.Id doesn't exist yet; EF fills in QuoteId.
+        db.OutboxMessages.Add(new OutboxMessage { Quote = quote, CreatedAt = quote.CreatedAt });
+
         await db.SaveChangesAsync(ct);
 
         logger.LogInformation(
