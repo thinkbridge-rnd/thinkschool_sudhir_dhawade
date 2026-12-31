@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Hybrid;
 using QuotesApi.Data;
+using QuotesApi.Features.Quotes;
 using QuotesApi.Models;
 
 namespace QuotesApi.Repositories;
@@ -7,6 +9,7 @@ namespace QuotesApi.Repositories;
 // Soft-deleted quotes are hidden by the global query filter in AppDbContext.
 public class QuoteRepository(
     AppDbContext db,
+    HybridCache cache,
     ILogger<QuoteRepository> logger) : IQuoteRepository
 {
     public async Task<(List<Quote> Items, int TotalCount)> GetPagedAsync(
@@ -42,6 +45,7 @@ public class QuoteRepository(
         db.OutboxMessages.Add(new OutboxMessage { Quote = quote, CreatedAt = quote.CreatedAt });
 
         await db.SaveChangesAsync(ct);
+        await ClearListCacheAsync();
 
         logger.LogInformation(
             "Created quote {QuoteId} for user {UserId}", quote.Id, quote.OwnerId);
@@ -54,6 +58,7 @@ public class QuoteRepository(
         // The quote is untracked, so Update() attaches it and writes the whole row.
         db.Quotes.Update(quote);
         await db.SaveChangesAsync(ct);
+        await ClearListCacheAsync();
     }
 
     public async Task<bool> DeleteAsync(int id, CancellationToken ct)
@@ -65,9 +70,24 @@ public class QuoteRepository(
 
         db.Quotes.Remove(quote);
         await db.SaveChangesAsync(ct);
+        await ClearListCacheAsync();
 
         logger.LogInformation("Deleted quote with ID {QuoteId}", id);
 
         return true;
+    }
+
+    // The quote is already saved here, so a client disconnect must not skip this (hence
+    // CancellationToken.None) and a Redis failure must not fail the request.
+    private async Task ClearListCacheAsync()
+    {
+        try
+        {
+            await cache.RemoveByTagAsync(GetQuotesQuery.CacheTag, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not clear the cached quote list; it may be stale until it expires");
+        }
     }
 }

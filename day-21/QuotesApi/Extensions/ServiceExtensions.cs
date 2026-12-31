@@ -3,6 +3,7 @@ using Azure.Messaging.ServiceBus;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Hybrid;
 using BCrypt.Net;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
@@ -44,6 +45,19 @@ public static class ServiceExtensions
         services.AddScoped<IQuoteRepository, QuoteRepository>();
         services.AddScoped<ICollectionRepository, CollectionRepository>();
         services.AddScoped<RefreshTokenService>();
+
+        // Two cache layers: this process's memory (30 s), then Redis (1 min).
+        services.AddHybridCache(options =>
+            options.DefaultEntryOptions = new HybridCacheEntryOptions
+            {
+                LocalCacheExpiration = TimeSpan.FromSeconds(30),
+                Expiration = TimeSpan.FromMinutes(1)
+            });
+
+        // HybridCache uses Redis when it is registered. Without it, only memory is used.
+        var redisConnection = configuration.GetConnectionString("Redis");
+        if (!string.IsNullOrWhiteSpace(redisConnection))
+            services.AddStackExchangeRedisCache(o => o.Configuration = redisConnection);
 
         // "Quote created" events: the request saves an outbox row, the relay publishes it to
         // Service Bus, the worker handles it. An empty namespace turns relay and worker off.

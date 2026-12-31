@@ -48,6 +48,9 @@ public sealed class SqlServerFactory : WebApplicationFactory<Program>, IAsyncLif
         // Turns the Service Bus publisher and worker off.
         builder.UseSetting("ServiceBus:Namespace", "");
 
+        // Tests run as Development, which points at the real local Redis. Empty = memory only.
+        builder.UseSetting("ConnectionStrings:Redis", "");
+
         // User-secrets hold real Gmail credentials; localhost means no test sends a real email.
         builder.UseSetting("Email:Host", "localhost");
 
