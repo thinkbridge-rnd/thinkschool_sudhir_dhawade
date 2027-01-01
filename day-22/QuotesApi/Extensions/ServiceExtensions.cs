@@ -3,6 +3,7 @@ using Azure.Messaging.ServiceBus;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Hybrid;
 using BCrypt.Net;
 using Microsoft.Extensions.Options;
@@ -57,7 +58,18 @@ public static class ServiceExtensions
         // HybridCache uses Redis when it is registered. Without it, only memory is used.
         var redisConnection = configuration.GetConnectionString("Redis");
         if (!string.IsNullOrWhiteSpace(redisConnection))
+        {
             services.AddStackExchangeRedisCache(o => o.Configuration = redisConnection);
+
+            // Move the Redis cache to a key and put ResilientRedisCache (Polly) in its place, so
+            // HybridCache gets the protected one.
+            var redis = services.Last(d => d.ServiceType == typeof(IDistributedCache));
+            services.Remove(redis);
+            services.Add(new ServiceDescriptor(
+                typeof(IDistributedCache), ResilientRedisCache.InnerCacheKey,
+                redis.ImplementationType!, redis.Lifetime));
+            services.AddSingleton<IDistributedCache, ResilientRedisCache>();
+        }
 
         // "Quote created" events: the request saves an outbox row, the relay publishes it to
         // Service Bus, the worker handles it. An empty namespace turns relay and worker off.
